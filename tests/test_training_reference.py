@@ -26,6 +26,37 @@ class ControlledSource:
         return 0.3 * torch.sin(coordinate * 0.17 + step * 0.31 + offset)
 
 
+@pytest.mark.parametrize("pixelwise", [False, True])
+@torch.no_grad()
+def test_inference_matches_original_fp32_frames(pixelwise, monkeypatch):
+    monkeypatch.syspath_prepend(REFERENCE)
+    from fondv2.main.config_model import ConfigPoisVAE
+    from fondv2.main.model import PoissonVAE
+    from befond.model import BeFOND, ModelConfig
+
+    settings = dict(seed=3, dec_var_pixelwise=pixelwise, fit_dec_bias=True,
+                    inference_integrator="etd1", inference_h=1.5, inference_prior_retention=0.999)
+    original = PoissonVAE(ConfigPoisVAE(dataset="ActivationVectors67", latent_channels=101,
+        stochastic=False, inference_mode="exact", learning_mode="ngd", truncation_ceiling=1, **settings))
+    model = BeFOND(ModelConfig(input_dim=67, num_latents=101, **settings))
+    log_sigma = torch.linspace(-0.45, 0.8, model.log_variance.numel())
+    original.dec_log_sigma.copy_(log_sigma.reshape_as(original.dec_log_sigma))
+    model.log_variance.copy_(2 * log_sigma)
+    x = torch.randn(13, 67, generator=torch.Generator().manual_seed(19))
+    private_x = x[:, :, None, None]
+    drive, diagonal = model.inference_terms(x)
+    logits = model.initial_logits(len(x))
+    original.reset_state(len(x))
+    with original.fixed_input_inference():
+        for _ in range(5):
+            original.advance_dynamics(private_x, kl_beta=1.2)
+            cached = model.inference_step(x, logits, beta=1.2, drive=drive, gram_diagonal=diagonal)
+            uncached = model.inference_step(x, logits, beta=1.2)
+            logits = original.state[0].flatten(1)
+            torch.testing.assert_close(cached.logits, logits, rtol=0, atol=0)
+            torch.testing.assert_close(uncached.logits, logits, rtol=0, atol=0)
+
+
 # Dense updates have independent matrix-exponential checks; retain a research
 # comparison for capped-quadratic updates alongside the two prior-stop outcomes.
 @pytest.mark.parametrize("init_scale,reject_threshold,solver,metric,backend", [

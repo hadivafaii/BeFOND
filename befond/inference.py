@@ -79,9 +79,9 @@ def guarded_inference_gain(model, x, logits, reference_logits, beta, direction, 
     halvings, using the research implementation's Armijo and roundoff constants.
     Gaussian normalization terms are constant during inference and are omitted.
     """
-    precision = model.variance.reciprocal()
+    precision = model.precision
     if gram_diagonal is None:
-        gram_diagonal = (model.decoder.square() * precision.reshape(-1, 1)).sum(0)
+        gram_diagonal = model.gram_diagonal(precision)
 
     def energy(state):
         mean = state.sigmoid()
@@ -117,14 +117,13 @@ def inference_direction(model, x, logits, reference_logits, beta=1.0,
     Phi^T Sigma^-1 (x-b-Phi r) - diag(Phi^T Sigma^-1 Phi)(1-2r)/2
     - beta (u-u_ref). The matrix products avoid a dense K-by-K Gram matrix.
     """
-    precision = model.variance.reciprocal()
+    precision = model.precision
     if drive is None:
-        centered = x if model.bias is None else x - model.bias
-        drive = (centered * precision) @ model.decoder
+        drive = model.feedforward_drive(x, precision)
     if gram_diagonal is None:
-        gram_diagonal = (model.decoder.square() * precision.reshape(-1, 1)).sum(0)
+        gram_diagonal = model.gram_diagonal(precision)
     mean = torch.exp(-F.softplus(-logits))
     complement = torch.exp(-F.softplus(logits))
-    lateral = ((mean @ model.decoder.T) * precision) @ model.decoder
-    direction = drive - lateral - 0.5 * gram_diagonal * (complement - mean)
-    return direction - beta * (logits - reference_logits)
+    lateral = model.backproject(mean @ model.decoder.T, precision)
+    direction = drive - lateral - beta * (logits - reference_logits)
+    return direction - 0.5 * gram_diagonal * (complement - mean)

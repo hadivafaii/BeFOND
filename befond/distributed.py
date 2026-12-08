@@ -12,8 +12,8 @@ import os
 import torch
 import torch.distributed as dist
 
-from .inference import bernoulli_moments, inference_direction
-from .learning import exponential_relaxation, update_parameters_
+from .inference import bernoulli_moments
+from .learning import decoder_bias_update, exponential_relaxation, update_parameters_
 from .solvers import decoder_update
 
 
@@ -162,7 +162,7 @@ def update_parameters_distributed_(model, x, result, learning_rate, *, variance_
         raise ValueError("Input dimension must be at least the number of workers.")
     variance_rate = learning_rate if variance_rate is None else variance_rate
     bias_rate = learning_rate if bias_rate is None else bias_rate
-    phi = model.decoder.detach()
+    phi = model.decoder.detach().contiguous()
     bias = model.bias.detach() if model.bias is not None else None
     centered = x if bias is None else x - bias
     variance_target = ((centered - result.mean @ phi.T).square()
@@ -170,18 +170,8 @@ def update_parameters_distributed_(model, x, result, learning_rate, *, variance_
     variance_target = weighted_mean(variance_target, len(x))
     bias_new = None
     if bias is not None:
-        if result.inner_steps != 1:
-            raise ValueError("Corrected bias learning requires one inner inference step.")
-        direction = inference_direction(model, x, result.logits, result.reference_logits, beta)
-        response = result.mean + result.inference_gain * result.variance * direction
-        residual = x - response @ phi.T
-        if bias.numel() == 1:
-            precision = model.variance.reciprocal().expand_as(residual)
-            target = (precision * residual).sum() / precision.sum()
-        else:
-            target = residual.mean(0)
-        target = weighted_mean(target, len(x))
-        bias_new = exponential_relaxation(bias, target, bias_rate, delta_t)
+        local_bias = decoder_bias_update(model, x, result, phi, beta, bias_rate, delta_t)
+        bias_new = weighted_mean(local_bias, len(x))
     new_variance = None
     if model.config.fit_dec_var and variance_rate != 0:
         target = variance_target if model.log_variance.numel() > 1 else variance_target.mean()
@@ -197,7 +187,7 @@ def update_parameters_distributed_(model, x, result, learning_rate, *, variance_
         prior_mean = gather_rows(result.reference_mean)
         prior_variance = gather_rows(result.reference_variance)
     rows = partition(len(phi), rank, world)
-    precision = model.variance.reciprocal().expand(len(phi))[rows]
+    precision = model.precision.expand(len(phi))[rows]
     decoder_new, diagnostics = decoder_update(
         phi=phi[rows], x=global_x[:, rows], mean=mean, variance=variance,
         prior_mean=prior_mean, prior_variance=prior_variance,

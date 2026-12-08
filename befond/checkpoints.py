@@ -162,7 +162,7 @@ def export_archive_weights(checkpoint, settings, output, *, metadata, normalizat
     """Map the original tensor layout into a portable BeFOND bundle."""
     payload = torch.load(Path(checkpoint).expanduser(), map_location="cpu", weights_only=not trusted)
     source = payload["model"]
-    decoder = source["dec.weight"].flatten(1).T.contiguous()
+    decoder = source["dec.weight"].flatten(1).T
     dimensions = dict(input_dim=decoder.shape[0], num_latents=decoder.shape[1])
     if any(key in settings and settings[key] != value for key, value in dimensions.items()):
         raise ValueError("Decoder dimensions disagree with the checkpoint config.")

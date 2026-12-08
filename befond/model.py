@@ -11,6 +11,7 @@ import math
 import numpy as np
 import torch
 from torch import nn
+from torch.nn import functional as F
 
 from .inference import bernoulli_kl, bernoulli_moments, inference_direction
 from .inference import guarded_inference_gain, inference_gain, predictive_logits
@@ -84,7 +85,8 @@ class BeFOND(nn.Module):
         if config.init_scale is not None:
             # Match the explicit reinitialization used by the experiment recipes.
             weights = torch.randn(config.num_latents, config.input_dim, generator=generator)
-        self.decoder = nn.Parameter((scale * weights).T.contiguous(), requires_grad=False)
+        # Keep each atom contiguous, including when the public decoder is viewed as [D,K].
+        self.decoder = nn.Parameter((scale * weights).T, requires_grad=False)
         bias = (torch.zeros(config.input_dim if config.dec_bias_pixelwise else 1)
                 if config.fit_dec_bias else None)
         self.bias = None if bias is None else nn.Parameter(bias, requires_grad=False)
@@ -101,6 +103,10 @@ class BeFOND(nn.Module):
         return self.log_variance.exp()
 
     @property
+    def precision(self):
+        return (-self.log_variance).exp()
+
+    @property
     def prior(self):
         """Baseline Bernoulli activation probabilities."""
         return bernoulli_moments(self.prior_logits)[0]
@@ -112,13 +118,28 @@ class BeFOND(nn.Module):
         prediction = mean @ self.decoder.T
         return prediction if self.bias is None else prediction + self.bias
 
+    def backproject(self, values, precision):
+        """Apply the precision-weighted decoder adjoint in the training order."""
+        if self.config.dec_var_pixelwise:
+            return (values * precision) @ self.decoder
+        return (values @ self.decoder) * precision
+
+    def feedforward_drive(self, x, precision):
+        centered = x if self.bias is None else x - self.bias
+        return self.backproject(centered, precision)
+
+    def gram_diagonal(self, precision):
+        """Diagonal of the precision-weighted decoder Gram in atom order."""
+        squared_atoms = self.decoder.T.contiguous().square()
+        if self.config.dec_var_pixelwise:
+            # The original decoder computed this reduction as a 1x1 convolution.
+            return F.conv2d(precision.reshape(1, -1, 1, 1), squared_atoms[:, :, None, None]).flatten()
+        return precision * squared_atoms.sum(dim=1)
+
     def inference_terms(self, x):
         """Cache these two terms when x and model parameters stay fixed."""
-        precision = self.variance.reciprocal()
-        centered = x if self.bias is None else x - self.bias
-        drive = (centered * precision) @ self.decoder
-        diagonal = (self.decoder.square() * precision.reshape(-1, 1)).sum(0)
-        return drive, diagonal
+        precision = self.precision
+        return self.feedforward_drive(x, precision), self.gram_diagonal(precision)
 
     @torch.no_grad()
     def inference_step(self, x, logits, *, beta=1.0, inner_steps=None,

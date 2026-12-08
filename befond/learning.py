@@ -88,6 +88,21 @@ def update_prior_(model, target_mean, learning_rate, beta=1.0, delta_t=1.0,
 
 
 @torch.no_grad()
+def decoder_bias_update(model, x, result, phi, beta, rate, delta_t):
+    """Relax the bias toward this shard's precision-weighted corrected residual."""
+    if result.inner_steps != 1:
+        raise ValueError("Corrected bias learning requires one inner inference step.")
+    direction = inference_direction(model, x, result.logits, result.reference_logits, beta)
+    # The response includes the change in the posterior mean over one inference step.
+    response = result.mean + result.inference_gain * result.variance * direction
+    residual = x - response @ phi.T
+    precision = model.precision.expand_as(residual)
+    axes = (0, 1) if model.bias.numel() == 1 else (0,)
+    target = (precision * residual).sum(dim=axes) / precision.sum(dim=axes)
+    return exponential_relaxation(model.bias, target, rate, delta_t)
+
+
+@torch.no_grad()
 def update_parameters_(model, x, result, learning_rate, *, variance_rate=None,
                        bias_rate=None, beta=1.0, delta_t=1.0,
                        decoder_metric="prior", decoder_solver="dense",
@@ -103,7 +118,7 @@ def update_parameters_(model, x, result, learning_rate, *, variance_rate=None,
     """
     variance_rate = learning_rate if variance_rate is None else variance_rate
     bias_rate = learning_rate if bias_rate is None else bias_rate
-    old_decoder = model.decoder.detach()
+    old_decoder = model.decoder.detach().contiguous()
     old_bias = model.bias.detach() if model.bias is not None else None
     centered = x if old_bias is None else x - old_bias
     prediction = result.mean @ old_decoder.T
@@ -122,21 +137,10 @@ def update_parameters_(model, x, result, learning_rate, *, variance_rate=None,
         phi1_auto_taylor_max_applications=phi1_auto_taylor_max_applications,
         phi1_auto_chebyshev_tolerance=phi1_auto_chebyshev_tolerance,
         phi1_auto_chebyshev_max_degree=phi1_auto_chebyshev_max_degree,
-        observation_precision=model.variance.reciprocal())
+        observation_precision=model.precision)
     bias_new = None
     if old_bias is not None:
-        if result.inner_steps != 1:
-            raise ValueError("Corrected bias learning requires one inner inference step.")
-        direction = inference_direction(model, x, result.logits, result.reference_logits, beta)
-        # This response statistic need not be a probability; do not clip it.
-        response_mean = result.mean + result.inference_gain * result.variance * direction
-        bias_residual = x - response_mean @ old_decoder.T
-        if old_bias.numel() == 1:
-            precision = model.variance.reciprocal().expand_as(bias_residual)
-            target = (precision * bias_residual).sum() / precision.sum()
-        else:
-            target = bias_residual.mean(0)
-        bias_new = exponential_relaxation(old_bias, target, bias_rate, delta_t)
+        bias_new = decoder_bias_update(model, x, result, old_decoder, beta, bias_rate, delta_t)
     new_variance = None
     if model.config.fit_dec_var and variance_rate != 0:
         target = variance_target if model.log_variance.numel() > 1 else variance_target.mean()

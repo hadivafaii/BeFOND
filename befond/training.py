@@ -33,7 +33,7 @@ def regularize_decoder_(model, cfg, step, step_size, gauge=1.0):
     """Integrate the original radial norm penalty after the NGD update."""
     if cfg.decoder_norm_method == "none":
         return
-    norms = model.decoder.norm(dim=0)
+    norms = model.decoder.T.contiguous().norm(dim=1)
     safe = norms.clamp_min(1e-12)
     target = cfg.decoder_norm_target
     if cfg.decoder_norm_method == "clip":

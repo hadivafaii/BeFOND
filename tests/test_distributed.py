@@ -1,6 +1,7 @@
 """Two-worker global-moment NGD parity, with uneven sample and output shards."""
 
 import datetime
+import math
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -12,6 +13,7 @@ from befond.distributed import (infer_distributed, partition_batch,
                                 update_parameters_distributed_, weighted_mean)
 from befond.config import TrainConfig
 from befond.fast import FastNGD
+from befond.inference import inference_direction
 from befond.learning import update_parameters_
 from befond.model import BeFOND, ModelConfig
 from befond.training import prior_target
@@ -31,17 +33,31 @@ def _compare_worker(rank, rendezvous):
                                  dec_var_pixelwise=pixelwise_bias, inference_h=1.5,
                                  inference_prior_retention=0.8, inference_prior_mix="prob")
             reference, distributed = BeFOND(config).double(), BeFOND(config).double()
+            distributed.bias.fill_(0.3)
+            distributed.log_variance.copy_(torch.linspace(-0.4, 0.7, distributed.log_variance.numel()))
+            reference.load_state_dict(distributed.state_dict())
             x = torch.tensor([[0.2, 0.5, -0.7], [0.4, -0.3, 0.1], [0.7, 0.5, -0.1],
                               [0.2, -0.6, 0.8], [0.5, 0.4, -0.7]], dtype=torch.float64)
             local_x = partition_batch(x)
             expected = reference.infer(x, steps=3, beta=0.8)
             local_result = infer_distributed(distributed, local_x, steps=3, beta=0.8)
+            direction = inference_direction(distributed, local_x, local_result.logits,
+                                            local_result.reference_logits, beta=0.8)
+            response = local_result.mean + local_result.inference_gain * local_result.variance * direction
+            residual = local_x - response @ distributed.decoder.detach().contiguous().T
+            precision = (-distributed.log_variance).exp().expand_as(residual)
+            axes = (0,) if pixelwise_bias else (0, 1)
+            target = (precision * residual).sum(axes) / precision.sum(axes)
+            # The research trainer relaxes each shard's bias before averaging the proposals.
+            local_bias = target + (distributed.bias - target) * math.exp(-0.01)
+            expected_bias = weighted_mean(local_bias, len(local_x))
             settings = dict(learning_rate=0.03, variance_rate=0.02, bias_rate=0.01,
                             beta=0.8, decoder_solver=solver, decoder_metric=metric,
                             fisher_damping=1e-6)
             expected_stats = update_parameters_(reference, x, expected, **settings)
             actual_stats = update_parameters_distributed_(distributed, local_x,
                                                            local_result, **settings)
+            torch.testing.assert_close(distributed.bias, expected_bias, rtol=0, atol=0)
             for name, value in reference.state_dict().items():
                 torch.testing.assert_close(distributed.state_dict()[name], value,
                                            rtol=2e-8, atol=2e-10)

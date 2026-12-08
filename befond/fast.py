@@ -208,8 +208,8 @@ class FastNGD:
             phi = weight.to(self.mm_dtype)
             phi_t = phi.T.contiguous()
             low_t = None if self.mm_dtype == weight.dtype else (weight.T - phi_t.float()).to(self.mm_dtype)
-            precision = self.model.variance.reciprocal()
-            diagonal = (weight.square() * precision[:, None]).sum(0)
+            precision = self.model.precision
+            diagonal = self.model.gram_diagonal(precision)
             self._constants = phi, phi_t, low_t, precision, diagonal
             self._cache_key = key
         return self._constants
