@@ -1,11 +1,28 @@
 # Model bundles and checkpoint releases
 
-Each BeFOND width is independent. A Hub repository may contain subfolders such
-as `gemma/16384/` and `gemma/65536/`; these are layout examples, not published
-release identifiers. Each folder contains:
+## Published Gemma checkpoints
+
+Each run in the Gemma dataset archive has a public training recipe,
+`config.json`, and 13 checkpoint steps. Fetch a checkpoint as a portable
+inference bundle using the width, seed and optional update number.
+
+```bash
+python -m experiments.gemma.archive fetch --width 524288 --seed 4 --output outputs/gemma-524k-s4
+```
+
+The default step is the final update, 12,207. The command verifies file hashes,
+maps the original weight tensors to BeFOND parameters, and packages the fitted
+normalization. Load the result with
+`from_pretrained("outputs/gemma-524k-s4")`. The Gemma evaluator reads the
+saved recipe from the bundle. Pass `--revision` to the fetch command to use an
+earlier dataset commit. [Gemma model index](../experiments/gemma/PAPER_MODELS.md)
+
+## Portable inference bundles
+
+Each width has its own bundle directory.
 
 ```text
-config.json          # Input dimension, width, inference settings, fitted parameters
+config.json          # Input dimension, width, integrator and model overrides
 model.pt             # Tensor-only model state; loaded with weights_only=True
 metadata.json        # Schema, model identity, training/evaluation provenance
 normalization.pt     # Optional frozen transform from raw to training coordinates
@@ -49,8 +66,8 @@ the research package and accepts only the Bernoulli NGD case:
 
 ```bash
 befond-convert /path/to/ckpt_latest.pt \
-  --model-config /path/to/ConfigPoisVAE.json \
-  --training-config /path/to/ConfigTrain.json \
+  --model-config "$ORIGINAL_MODEL_CONFIG" \
+  --training-config "$ORIGINAL_TRAIN_CONFIG" \
   --normalization /path/to/normalization.pt \
   --output outputs/converted-width
 ```

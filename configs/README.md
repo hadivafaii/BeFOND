@@ -1,8 +1,10 @@
 # Experiment configuration
 
-This folder makes the current experiment hyperparameters visible in one place.
-Edit a JSON file or override a setting on the command line; each run saves its
-fully resolved configuration with the results.
+The training recipes specify the dimensions, seed, integrator and settings that
+differ from the public defaults. Use `--show-config` to see every setting, including
+the defaults supplied by [ModelConfig](../befond/model.py) and
+[TrainConfig](../befond/config.py). Each run writes a compact recipe to
+`config.json` and saves the full resolved settings in its training checkpoint.
 
 Each experiment JSON groups its main settings into four parts:
 
@@ -32,12 +34,11 @@ The selected synthetic seed-0 parameters are in
 [`synthetic-paper-seed0.json`](synthetic-paper-seed0.json) (seven full-width
 recovery methods) and [`superposition-paper-seed0.json`](superposition-paper-seed0.json)
 (seven methods at each of six input dimensions, with 4,096 learned latents).
-These parameter records retain native configuration names and identify the
-figure, table, source run, evaluation settings, and seed-0 values. They contain
-only plotted configurations, not search grids, and are reference records rather
-than inputs to `befond-train`. The main-text figures aggregate three seeds;
-these files document the seed-0 runs only. Their BeFOND entries retain the
-original `etd1` integrator because these files record historical runs.
+These records identify the figure, table, source run, evaluation settings and
+seed-0 values. BeFOND settings use the public model and training field names.
+The baseline settings use their original trainers’ names. The figures aggregate
+three seeds. These two files document the seed-0 runs and their original
+evaluation protocols.
 
 Preparation and evaluation commands are documented under
 [`experiments/`](../experiments/README.md).

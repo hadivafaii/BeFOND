@@ -86,8 +86,8 @@ The core model and toy example default to `etd1_guarded`. The Gemma paper recipe
 explicitly select the original `etd1` update. The [inference guide](docs/algorithm.md#inference)
 covers both and the available Euler integrator.
 Each experiment JSON exposes model, training, data, and evaluation settings.
-Every run saves the fully resolved configuration. Command-line overrides are
-explicit, and misspelled keys fail:
+Every run writes a compact recipe to `config.json`. The training checkpoint
+stores the resolved settings, and `--show-config` prints them for any recipe.
 
 ```bash
 python -m experiments.synthetic.train --show-config

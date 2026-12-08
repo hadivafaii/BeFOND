@@ -15,7 +15,7 @@ These CSVs provide the numerical details for the paper's experimental figures an
 | synthsae_frequency_quintiles.csv | Coverage and F1, run identities, and frequency-bin boundaries; 35 rows | Recovery across feature-frequency bins |
 | archived_full_width.csv | 24 checkpoints from the earlier full-width comparison, including dead counts | Earlier recovery trajectory retained separately as archival data |
 | experiment_settings.csv | Generator settings and source revisions, shared training settings, original setting-table records, selected BeFOND recipes, and modified-baseline recipes; 149 rows | Experimental setup |
-| gemma_selected_configs.json | Original 12 selected Gemma evaluations, settings and measurements | Earlier three-seed Gemma table |
+| gemma_selected_configs.json | Original 12 selected Gemma evaluations, public model and training settings, and measured scores. The shared record gives the checkpoint step, token budget, whitening and runtime for all 12 fits. | Earlier three-seed Gemma table |
 | gemma_training_times.csv | Recorded training-session times, run identities, hardware, and inference horizons; 5 rows | Gemma training-time table |
 | 50m-l0-sweep-results.csv | 48 Gemma-2-2B layer-12 baseline evaluations, including training sparsity and sparse-probing/RAVEL metrics; recovered from the existing david_l0_sweep.csv export, with all 576 displayed metric values verified against the table | SAEBench 50M-token sparsity-sweep table |
 | gemma_absorption.csv | 17 completed absorption evaluations | Archival supplementary data; absorption section removed from the paper |

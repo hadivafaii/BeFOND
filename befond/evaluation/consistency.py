@@ -201,7 +201,7 @@ def compare_cohort(runs, output, device, metric='agreement'):
         bundle = metric == 'pw-mcc' and (root / 'model.pt').is_file()
         config = json.loads(config_path.read_text()) if bundle else load_config(config_path)
         settings = config if bundle else config['model']
-        key = settings["num_latents"], settings["seed"]
+        key = settings["num_latents"], settings.get("seed", 0)
         if key in cohort:
             raise ValueError(f"Multiple runs for width and seed {key}")
         if bundle:

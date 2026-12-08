@@ -1323,7 +1323,7 @@
   "checkpoint_archive": {
     "repo_id": "principled-adaptation-lab/befond-checkpoints",
     "repo_type": "dataset",
-    "revision": "1354b9e7c6be4c79c5eeae55e8334f45d7245ec7"
+    "revision": "a4e553b471d6a5c5afc11e62ad520ba3b3eff885"
   },
   "reproduction_data": {
     "repo_id": "principled-adaptation-lab/gemma-2-2b-l12-reproduction",

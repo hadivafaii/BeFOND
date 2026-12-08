@@ -13,6 +13,9 @@ from importlib.metadata import distribution
 from pathlib import Path
 
 
+LOGGING_DEFAULTS = {"wandb": False, "project": "BeFOND", "entity": None, "name": None}
+
+
 @dataclass
 class TrainConfig:
     lr: float = 1.0
@@ -33,7 +36,6 @@ class TrainConfig:
     ngd_decoder_metric: str = "prior"
     ngd_decoder_solver: str = "dense"
     ngd_fisher_damping: float = 0.0
-    ngd_moment_mode: str = "current"
     ngd_chebyshev_degree: int = 128
     ngd_phi1_auto_taylor_max_applications: int = 32
     ngd_phi1_auto_chebyshev_tolerance: float = 1e-5
@@ -85,8 +87,6 @@ class TrainConfig:
                 raise ValueError(f"{key} must be positive")
         if self.eval_freq < 0 or self.chkpt_freq < 0:
             raise ValueError("eval_freq and chkpt_freq must be nonnegative (0 disables)")
-        if self.ngd_moment_mode != "current":
-            raise ValueError("BeFOND uses the current Bernoulli posterior moments")
         if self.ngd_backend not in ("fast", "reference") or self.ngd_fast_mm_dtype not in ("bf16", "fp32"):
             raise ValueError("Choose ngd_backend=reference or fast and ngd_fast_mm_dtype=bf16 or fp32")
         if self.l0_target is not None:
@@ -132,6 +132,12 @@ def json_ready(value):
     return value
 
 
+def compact_settings(settings, *, keep=()):
+    """Write required fields, explicitly named settings and public-default overrides."""
+    return {field.name: getattr(settings, field.name) for field in fields(settings)
+            if field.name in keep or json_ready(getattr(settings, field.name)) != json_ready(field.default)}
+
+
 def load_config(path, overrides=()):
     """Read JSON and apply explicit ``section.key=JSON`` command-line overrides."""
     with config_path(path).open() as handle:
@@ -142,8 +148,7 @@ def load_config(path, overrides=()):
     for section, cls in (("model", ModelConfig), ("train", TrainConfig)):
         defaults = {field.name: field.default for field in fields(cls) if field.default is not MISSING}
         config[section] = {**defaults, **config.get(section, {})}
-    config["logging"] = {"wandb": False, "project": "BeFOND", "entity": None,
-                         "name": None, **config.get("logging", {})}
+    config["logging"] = {**LOGGING_DEFAULTS, **config.get("logging", {})}
     for override in overrides:
         key, separator, raw = override.partition("=")
         if not separator or "." not in key:
@@ -189,7 +194,11 @@ def resolve_config(config):
     if unknown:
         raise ValueError(f"Unknown configuration sections: {sorted(unknown)}")
     result["model"] = asdict(ModelConfig(**result["model"]))
+    result["logging"] = {**LOGGING_DEFAULTS, **result.get("logging", {})}
     train = result.get("train", {})
+    # Older public recipes and checkpoints included this single-valued field.
+    if train.pop("ngd_moment_mode", "current") != "current":
+        raise ValueError("BeFOND uses the current Bernoulli posterior moments")
     if train.get("train_steps", 1) is None:
         train["train_steps"] = result["data"]["training_tokens"] // train["batch_size"]
     result["train"] = asdict(TrainConfig(**train))

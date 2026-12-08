@@ -13,7 +13,7 @@ import sys
 import time
 import uuid
 
-from befond.config import json_ready, load_config, write_config
+from befond.config import json_ready, load_config, resolve_config, write_config
 
 
 def trials(spec_path):
@@ -30,7 +30,9 @@ def trials(spec_path):
         overrides = [f"{key}={json.dumps(value, allow_nan=False)}"
                      for key, value in zip(keys, combination, strict=True)]
         config = json_ready(load_config(path, overrides))
-        key = hashlib.sha256(json.dumps(config, sort_keys=True, allow_nan=False).encode()).hexdigest()[:20]
+        # Preserve trial directory names generated before the fixed moment-mode key was retired.
+        identity = {**config, "train": {**config["train"], "ngd_moment_mode": "current"}}
+        key = hashlib.sha256(json.dumps(identity, sort_keys=True, allow_nan=False).encode()).hexdigest()[:20]
         if key in seen:
             raise ValueError("Two trials resolve to the same configuration.")
         seen.add(key)
@@ -45,11 +47,13 @@ def artifacts_complete(folder, config):
         return False
     try:
         saved = json.loads(metadata.read_text())
-    except json.JSONDecodeError:
+        if json_ready(resolve_config(saved["config"])) != config:
+            return False
+    except (KeyError, TypeError, ValueError):
         return False
     train = config["train"]
     expected = min(train["train_steps"], train["stop_after_updates"] or train["train_steps"])
-    return (saved.get("step") == expected and saved.get("config") == config and
+    return (saved.get("step") == expected and
             (not saved.get("normalization_file") or
              (folder / "pretrained" / saved["normalization_file"]).is_file()))
 
@@ -65,7 +69,7 @@ def launch(folder, config, device, lock_fd):
     folder.mkdir(parents=True, exist_ok=True)
     recipe = folder / "recipe.json"
     if recipe.exists():
-        if json.loads(recipe.read_text()) != config:
+        if json_ready(load_config(recipe)) != config:
             raise ValueError(f"Saved recipe differs in {folder}.")
     else:
         write_config(recipe, config)

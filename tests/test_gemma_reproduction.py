@@ -178,7 +178,8 @@ def test_paper_mcc_sparse_assignment():
     assert cols[0] == 1
 
 
-def test_reference_archive_conversion_and_integrity(tmp_path, monkeypatch):
+@pytest.mark.parametrize("native_config", [True, False])
+def test_reference_archive_conversion_and_integrity(tmp_path, monkeypatch, native_config):
     hub = pytest.importorskip("huggingface_hub")
     from befond.checkpoints import load_checkpoint
     from befond.data.normalization import StreamingCovariance
@@ -187,27 +188,50 @@ def test_reference_archive_conversion_and_integrity(tmp_path, monkeypatch):
     weights = remote / "checkpoints" / "step-00012207.pt"
     weights.parent.mkdir(parents=True)
     model = BeFOND(ModelConfig(input_dim=3, num_latents=4, inference_integrator="etd1", seed=0))
-    torch.save({"model": {"dec.weight": model.decoder.T[:, :, None, None],
+    torch.save({"metadata": {"seed": 0, "global_step": 12207},
+                "model": {"dec.weight": model.decoder.T[:, :, None, None],
                           "dec_log_sigma": model.log_variance / 2,
                           "u_init.0": model.prior_logits, "dec.bias": model.bias}}, weights)
-    _save_json(remote / "ConfigPoisVAE.json", {"truncation_ceiling": 1, "seed": 0,
-               "fit_dec_bias": model.bias is not None, "inference_integrator": "etd1"})
-    _save_json(remote / "ConfigTrain.json", {"kl_beta": 1})
+    if native_config:
+        recipe = {"model": {"input_dim": 3, "num_latents": 4, "inference_integrator": "etd1"},
+                  "train": {"train_steps": 12207}, "data": {"normalization": "whiten"},
+                  "evaluation": {"steps": 10}}
+        _save_json(remote / "config.json", recipe)
+    else:
+        _save_json(remote / "ConfigPoisVAE.json", {"truncation_ceiling": 1, "seed": 0,
+                   "fit_dec_bias": model.bias is not None, "inference_integrator": "etd1"})
+        _save_json(remote / "ConfigTrain.json", {"kl_beta": 1})
     transform = StreamingCovariance(3)
     transform.update(torch.randn(10, 3))
     transform.save(remote / "normalization")
     payloads = [path for path in remote.rglob("*") if path.is_file()]
     digest = sha256_file(weights)
-    _save_json(weights.with_suffix(".json"), dict(width=4, seed=0, prefix="run-test", step=12207,
-               checkpoint_sha256=digest, files=[dict(remote=p.relative_to(remote).as_posix(),
-               size=p.stat().st_size, sha256=sha256_file(p)) for p in payloads]))
+    def update_receipt():
+        _save_json(weights.with_suffix(".json"), dict(width=4, seed=0, prefix="run-test", step=12207,
+                   checkpoint_sha256=digest, files=[dict(remote=p.relative_to(remote).as_posix(),
+                   size=p.stat().st_size, sha256=sha256_file(p)) for p in payloads]))
+    update_receipt()
     monkeypatch.setattr(archive, "model_index", lambda: {"checkpoint_archive": {}, "befond": [
         dict(width=4, seed=0, prefix="run-test", checkpoint_updates=12207, checkpoint_sha256=digest)]})
     monkeypatch.setattr(hub, "hf_hub_download", lambda *, filename, **kw: remote / filename.removeprefix("run-test/"))
     bundle = archive.fetch_reference(4, 0, 12207, tmp_path / "bundle")
-    restored, _ = load_checkpoint(bundle)
+    restored, metadata = load_checkpoint(bundle)
     torch.testing.assert_close(restored.decoder, model.decoder)
     assert restored.normalization_path.is_file()
+    assert json.loads((bundle / "config.json").read_text()) == {
+        "input_dim": 3, "num_latents": 4, "inference_integrator": "etd1"}
+    assert restored.config == model.config
+    if native_config:
+        assert json.loads((bundle / "metadata.json").read_text())["config"] == recipe
+        assert metadata["config"]["train"]["kl_beta"] == 1 and metadata["step"] == 12207
+        for key, value, message in (("seed", 2, "seed"), ("input_dim", 5, "dimensions")):
+            _save_json(remote / "config.json", {**recipe, "model": {**recipe["model"], key: value}})
+            update_receipt()
+            with pytest.raises(ValueError, match=message):
+                archive.fetch_reference(4, 0, 12207, tmp_path / "mismatched")
+            assert not (tmp_path / "mismatched").exists()
+        _save_json(remote / "config.json", recipe)
+        update_receipt()
     weights.write_bytes(b"modified")
     with pytest.raises(ValueError, match="Checksum mismatch"):
         archive.fetch_reference(4, 0, 12207, tmp_path / "corrupt")

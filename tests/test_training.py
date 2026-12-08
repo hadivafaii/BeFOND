@@ -7,7 +7,7 @@ import torch
 
 from befond.checkpoints import (convert_legacy, from_pretrained, load_checkpoint,
                                 save_checkpoint, save_pretrained)
-from befond.config import resolve_config
+from befond.config import json_ready, load_config, resolve_config
 from befond.data import make_source
 from befond.data.normalization import ActivationNormalizer
 from befond.training import train
@@ -34,8 +34,17 @@ def test_training_resume_and_portable_bundle(tmp_path):
     uninterrupted = train(config, tmp_path / "continuous")
     config["train"]["stop_after_updates"] = 3
     train(config, tmp_path / "resumed")
+    # Older public checkpoints stored the previously fixed moment setting.
+    checkpoint = tmp_path / "resumed/checkpoint.pt"
+    saved = torch.load(checkpoint, weights_only=True)
+    saved["config"]["train"]["ngd_moment_mode"] = "current"
+    torch.save(saved, checkpoint)
     config["train"]["stop_after_updates"] = None
-    resumed = train(config, tmp_path / "resumed", resume=tmp_path / "resumed/checkpoint.pt")
+    resumed = train(config, tmp_path / "resumed", resume=checkpoint)
+    assert "ngd_moment_mode" not in torch.load(checkpoint, weights_only=True)["config"]["train"]
+    saved["config"]["train"]["ngd_moment_mode"] = "running_average"
+    with pytest.raises(ValueError, match="current Bernoulli posterior moments"):
+        resolve_config(saved["config"])
     for name, tensor in uninterrupted.state_dict().items():
         torch.testing.assert_close(tensor, resumed.state_dict()[name], atol=0, rtol=0)
     loaded = from_pretrained(tmp_path / "resumed/pretrained")
@@ -45,6 +54,12 @@ def test_training_resume_and_portable_bundle(tmp_path):
         loaded.normalization_path, weights_only=True))
     torch.testing.assert_close(normalizer.transform(x), x)
     assert loaded.pretrained_metadata["step"] == 6
+    recipe_path = tmp_path / "resumed/config.json"
+    recipe = json.loads(recipe_path.read_text())
+    assert recipe["model"]["inference_integrator"] == config["model"]["inference_integrator"]
+    assert "l0_target" not in recipe["train"] and "logging" not in recipe
+    assert recipe == json.loads((tmp_path / "resumed/pretrained/metadata.json").read_text())["config"]
+    assert json_ready(load_config(recipe_path)) == loaded.pretrained_metadata["config"] == json_ready(config)
 
 
 @pytest.mark.parametrize("integrator", [None, "etd1_guarded"])

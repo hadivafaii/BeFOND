@@ -23,7 +23,7 @@ steps and training validation uses 100.
 Each entry in [paper_models.json](paper_models.json) gives the run ID, archive
 prefix and SHA-256 of its final checkpoint. The public archive contains all 13
 checkpoint steps per run and their benchmark results at a [fixed Hugging Face
-revision](https://huggingface.co/datasets/principled-adaptation-lab/befond-checkpoints/tree/1354b9e7c6be4c79c5eeae55e8334f45d7245ec7/gemma-2-2b/layer-12).
+revision](https://huggingface.co/datasets/principled-adaptation-lab/befond-checkpoints/tree/a4e553b471d6a5c5afc11e62ad520ba3b3eff885/gemma-2-2b/layer-12).
 Fetch a released fit or train a fresh fit with its recorded hyperparameters.
 
 ```bash

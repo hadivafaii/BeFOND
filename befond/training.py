@@ -16,7 +16,8 @@ import numpy as np
 import torch
 
 from .checkpoints import load_checkpoint, save_checkpoint, save_pretrained
-from .config import TrainConfig, json_ready, load_config, resolve_config, write_config
+from .config import (LOGGING_DEFAULTS, TrainConfig, compact_settings, json_ready,
+                     load_config, resolve_config, write_config)
 from .horizon import horizon_probabilities
 from .inference import bernoulli_kl
 from .learning import project_prior_mean, update_prior_
@@ -208,7 +209,15 @@ def train(config, output_dir, device="cpu", resume=None, *, source=None):
                         l0_control=control.state if control else None,
                         keep_step_checkpoint=cfg.keep_step_checkpoints and retain)
     if main_process:
-        write_config(output_dir / "config.json", config)
+        recipe = {**config, "model": compact_settings(model.config, keep=("seed", "inference_integrator")),
+                  "train": compact_settings(cfg, keep=("train_steps",))}
+        logging = {k: v for k, v in config["logging"].items()
+                   if k not in LOGGING_DEFAULTS or v != LOGGING_DEFAULTS[k]}
+        if logging:
+            recipe["logging"] = logging
+        else:
+            del recipe["logging"]
+        write_config(output_dir / "config.json", recipe)
     probabilities = horizon_probabilities(model.config.t_outer, cfg.horizon_dist)
     schedule = LRSchedule(cfg.scheduler_type, cfg.lr, cfg.lr_min, cfg.train_steps,
                           cfg.warmup_portion, cfg.warm_restart, cfg.warm_restart_peak_mult)
@@ -306,7 +315,7 @@ def train(config, output_dir, device="cpu", resume=None, *, source=None):
                 normalization = output_dir / "normalization.pt"
                 torch.save(source.normalizer.state_dict(), normalization)
             save_pretrained(model, output_dir / "pretrained", normalization_path=normalization,
-                             metadata={"step": completed, "config": config})
+                             metadata={"step": completed, "config": recipe})
         barrier()
     finally:
         if run is not None:

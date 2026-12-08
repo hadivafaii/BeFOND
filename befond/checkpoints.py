@@ -14,7 +14,7 @@ from pathlib import Path
 
 import torch
 
-from .config import json_ready, write_config
+from .config import compact_settings, json_ready, resolve_config, write_config
 from .model import BeFOND, ModelConfig
 
 
@@ -79,7 +79,10 @@ def save_pretrained(model, directory, *, metadata=None, normalization_path=None)
     """Export one model width, ready for a subfolder in a future Hub repository."""
     directory = Path(directory).expanduser()
     directory.mkdir(parents=True, exist_ok=True)
-    write_config(directory / "config.json", asdict(model.config))
+    # Older bundles with no integrator field mean plain ETD1. Keep that choice
+    # explicit even when exporting the current guarded default.
+    settings = compact_settings(model.config, keep=("inference_integrator",))
+    write_config(directory / "config.json", settings)
     _atomic_save({k: v.detach().cpu() for k, v in model.state_dict().items()},
                  directory / "model.pt")
     info = dict(metadata or {})
@@ -128,21 +131,16 @@ def from_pretrained(path_or_repo, *, subfolder=None, revision=None,
     state = torch.load(fetch("model.pt"), map_location="cpu", weights_only=True)
     model = BeFOND(ModelConfig(**config)).to(dtype=state["decoder"].dtype)
     model.load_state_dict(state, strict=True)
+    recipe = metadata.get("config")
+    if isinstance(recipe, dict) and "model" in recipe and "train" in recipe:
+        metadata["config"] = json_ready(resolve_config(recipe))
     model.pretrained_metadata = metadata
     model.normalization_path = (
         fetch(metadata["normalization_file"]) if metadata.get("normalization_file") else None)
     return model.to(device).eval()
 
 
-def convert_legacy(checkpoint, model_config, output, *, normalization_path=None,
-                   normalization_mode="whiten", training_config=None, trusted=False):
-    """Convert a research Bernoulli NGD checkpoint without importing its code.
-
-    ``trusted=True`` explicitly opts into pickle loading for older private fits.
-    Public bundles always load with weights_only=True.
-    """
-    with Path(model_config).expanduser().open() as handle:
-        original = json.load(handle)
+def _legacy_model_settings(original):
     if original.get("truncation_ceiling") != 1 or original.get("learning_mode", "ngd") != "ngd":
         raise ValueError("Only Bernoulli NGD research checkpoints can be converted")
     if original.get("latent_pixels", 1) != 1:
@@ -153,15 +151,29 @@ def convert_legacy(checkpoint, model_config, output, *, normalization_path=None,
         raise ValueError("State-clamped research inference is not supported by this converter")
     if original.get("clamp_dec") is not None:
         raise ValueError("Convert effective variance explicitly for clamped research models")
-    payload = torch.load(Path(checkpoint).expanduser(), map_location="cpu",
-                         weights_only=not trusted)
-    source = payload["model"]
-    decoder = source["dec.weight"].flatten(1).T.contiguous()
     names = {field.name for field in fields(ModelConfig)}
     config = {k: v for k, v in original.items() if k in names}
     config.setdefault("inference_integrator", "etd1")
-    config.update(input_dim=decoder.shape[0], num_latents=decoder.shape[1])
-    model = BeFOND(ModelConfig(**config)).to(dtype=decoder.dtype)
+    return config
+
+
+def export_archive_weights(checkpoint, settings, output, *, metadata, normalization_path=None,
+                           normalization_mode="whiten", trusted=False):
+    """Map the original tensor layout into a portable BeFOND bundle."""
+    payload = torch.load(Path(checkpoint).expanduser(), map_location="cpu", weights_only=not trusted)
+    source = payload["model"]
+    decoder = source["dec.weight"].flatten(1).T.contiguous()
+    dimensions = dict(input_dim=decoder.shape[0], num_latents=decoder.shape[1])
+    if any(key in settings and settings[key] != value for key, value in dimensions.items()):
+        raise ValueError("Decoder dimensions disagree with the checkpoint config.")
+    original = payload.get("metadata", {})
+    if "step" in metadata:
+        for key, expected in (("global_step", metadata["step"]), ("seed", settings["seed"])):
+            if key in original and original[key] != expected:
+                raise ValueError(f"Weight metadata {key} disagrees with the checkpoint config or receipt.")
+    # Allocate only the archived weights, including for 524K-atom dictionaries.
+    with torch.device("meta"):
+        model = BeFOND(ModelConfig(**{**settings, **dimensions}))
     state = model.state_dict()
     state["decoder"] = decoder
     state["prior_logits"] = source["u_init.0"].reshape_as(state["prior_logits"])
@@ -169,16 +181,11 @@ def convert_legacy(checkpoint, model_config, output, *, normalization_path=None,
     state["log_variance"] = (2 * source["dec_log_sigma"]).reshape_as(state["log_variance"])
     if "bias" in state:
         state["bias"] = source["dec.bias"].reshape_as(state["bias"])
-    model.load_state_dict(state, strict=True)
-    provenance_keys = ("global_step", "train_steps", "created_timestamp", "seed")
-    metadata = {"converted_from": Path(checkpoint).name,
-                "research_metadata": json_ready({key: value for key, value in
-                    payload.get("metadata", {}).items() if key in provenance_keys})}
-    if training_config:
-        from .config import TrainConfig
-        settings = json.loads(Path(training_config).read_text())
-        names = {field.name for field in fields(TrainConfig)}
-        metadata["train"] = {key: value for key, value in settings.items() if key in names}
+    model.load_state_dict({k: v.to(decoder.dtype) for k, v in state.items()}, strict=True, assign=True)
+    if "converted_from" in metadata:
+        provenance_keys = ("global_step", "train_steps", "created_timestamp", "seed")
+        metadata["research_metadata"] = json_ready({key: original[key] for key in provenance_keys
+                                                     if key in original})
     if normalization_path is not None and Path(normalization_path).expanduser().is_dir():
         from .data.normalization import ActivationNormalizer
         normalizer = ActivationNormalizer.from_artifact(normalization_mode, normalization_path)
@@ -186,6 +193,22 @@ def convert_legacy(checkpoint, model_config, output, *, normalization_path=None,
         _atomic_save(normalizer.state_dict(), normalization_path)
     return save_pretrained(model, output, metadata=metadata,
                            normalization_path=normalization_path)
+
+
+def convert_legacy(checkpoint, model_config, output, *, normalization_path=None,
+                   normalization_mode="whiten", training_config=None, trusted=False):
+    """Convert an old Bernoulli NGD config and checkpoint without importing its code."""
+    original = json.loads(Path(model_config).expanduser().read_text())
+    config = _legacy_model_settings(original)
+    metadata = {"converted_from": Path(checkpoint).name}
+    if training_config:
+        from .config import TrainConfig
+        settings = json.loads(Path(training_config).read_text())
+        names = {field.name for field in fields(TrainConfig)}
+        metadata["train"] = {key: value for key, value in settings.items() if key in names}
+    return export_archive_weights(checkpoint, config, output, metadata=metadata,
+                                  normalization_path=normalization_path,
+                                  normalization_mode=normalization_mode, trusted=trusted)
 
 
 def main():
