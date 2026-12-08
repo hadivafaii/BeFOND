@@ -16,7 +16,7 @@ from befond.evaluation.consistency import compare, load_bundle
 from befond.evaluation.adapter import BeFONDAdapter
 from befond.evaluation.protocol import _save_json
 from befond.model import BeFOND, ModelConfig
-from experiments.gemma import archive, evaluate, reproduce
+from experiments.gemma import archive, compare_weights, evaluate, reproduce
 
 
 def test_reference_index_and_evaluation_schedule():
@@ -211,7 +211,7 @@ def test_reference_archive_conversion_and_integrity(tmp_path, monkeypatch, nativ
                    checkpoint_sha256=digest, files=[dict(remote=p.relative_to(remote).as_posix(),
                    size=p.stat().st_size, sha256=sha256_file(p)) for p in payloads]))
     update_receipt()
-    monkeypatch.setattr(archive, "model_index", lambda: {"checkpoint_archive": {}, "befond": [
+    monkeypatch.setattr(archive, "model_index", lambda: {"checkpoint_archive": {"revision": "a" * 40}, "befond": [
         dict(width=4, seed=0, prefix="run-test", checkpoint_updates=12207, checkpoint_sha256=digest)]})
     monkeypatch.setattr(hub, "hf_hub_download", lambda *, filename, **kw: remote / filename.removeprefix("run-test/"))
     bundle = archive.fetch_reference(4, 0, 12207, tmp_path / "bundle")
@@ -224,6 +224,14 @@ def test_reference_archive_conversion_and_integrity(tmp_path, monkeypatch, nativ
     if native_config:
         assert json.loads((bundle / "metadata.json").read_text())["config"] == recipe
         assert metadata["config"]["train"]["kl_beta"] == 1 and metadata["step"] == 12207
+        replay = tmp_path / "checkpoint.pt"
+        save_checkpoint(model, replay, config=recipe, step=12207)
+        assert compare_weights.compare_checkpoint(replay)["bitwise_equal"]
+        model.prior_logits[0] += 1
+        save_checkpoint(model, replay, config=recipe, step=12207)
+        compared = compare_weights.compare_checkpoint(replay)
+        assert not compared["bitwise_equal"] and compared["tensors"]["decoder"]["bitwise_equal"]
+        assert compared["tensors"]["prior_logits"]["max_abs_error"] == 1
         for key, value, message in (("seed", 2, "seed"), ("input_dim", 5, "dimensions")):
             _save_json(remote / "config.json", {**recipe, "model": {**recipe["model"], key: value}})
             update_receipt()

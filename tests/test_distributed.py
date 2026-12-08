@@ -2,6 +2,7 @@
 
 import datetime
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import torch
 import torch.distributed as dist
@@ -9,8 +10,11 @@ import torch.multiprocessing as mp
 
 from befond.distributed import (infer_distributed, partition_batch,
                                 update_parameters_distributed_, weighted_mean)
+from befond.config import TrainConfig
+from befond.fast import FastNGD
 from befond.learning import update_parameters_
 from befond.model import BeFOND, ModelConfig
+from befond.training import prior_target
 
 
 def _compare_worker(rank, rendezvous):
@@ -52,13 +56,44 @@ def test_output_sharded_ngd_matches_single_worker(tmp_path):
     mp.spawn(_compare_worker, args=(str(tmp_path / "rendezvous"),), nprocs=2, join=True)
 
 
+def _prior_rollouts(rank=None):
+    # Two unequal batches; only one shard contains the slow example.
+    x = torch.tensor([[0.0], [0.5], [-0.1], [1.0], [5.0]], dtype=torch.float64)
+    batches = (x, x[[0, 1, 4]])
+    def sample(batch_size, index, *, stream):
+        assert batch_size == 5 and stream == "prior"
+        return batches[index]
+
+    rollouts = []
+    for integrator, horizon in (("etd1_guarded", "auto"), ("etd1", "auto"), ("etd1", 3)):
+        model = BeFOND(ModelConfig(input_dim=1, num_latents=2, prior_init_lower=0.0,
+                                   prior_init_upper=0.0, inference_integrator=integrator)).double()
+        model.decoder.fill_(4.0)
+        cfg = TrainConfig(train_steps=1, ngd_prior_n_batches=2, ngd_prior_batch_size=5,
+                          ngd_prior_t_outer=horizon, ngd_prior_t_outer_max=10,
+                          ngd_prior_kl_window=1, ngd_prior_kl_threshold=0.05,
+                          ngd_prior_kl_reject_threshold=0.01, ngd_fast_mm_dtype="fp32",
+                          ngd_decoder_solver="matrix_free_phi1_auto")
+        fast = FastNGD(model, cfg) if integrator == "etd1" else None
+        with patch.object(model, "initial_logits", wraps=model.initial_logits) as starts:
+            rollouts.append(prior_target(model, SimpleNamespace(sample=sample), cfg, 0, fast=fast))
+        actual_sizes = [call.args[0] for call in starts.call_args_list]
+        expected_sizes = [5, 3] if rank is None else ([3, 2] if rank == 0 else [2, 1])
+        assert set(actual_sizes) == set(expected_sizes)
+    return rollouts
+
+
 def _guarded_worker(rank, rendezvous):
     from befond.training import evaluate
 
     torch.set_num_threads(1)
+    expected_priors = _prior_rollouts()
     dist.init_process_group("gloo", init_method=f"file://{rendezvous}", rank=rank,
                             world_size=2, timeout=datetime.timedelta(seconds=30))
     try:
+        for (target, stats), (expected, expected_stats) in zip(_prior_rollouts(rank), expected_priors):
+            torch.testing.assert_close(target, expected)
+            assert stats == expected_stats and stats["prior_examples"] == 8
         model = BeFOND(ModelConfig(input_dim=1, num_latents=2,
                                    prior_init_lower=0.0, prior_init_upper=0.0,
                                    inference_integrator="etd1_guarded")).double()

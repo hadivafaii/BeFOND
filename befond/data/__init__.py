@@ -1,6 +1,6 @@
 """Data streams yield ordinary [batch, input_dimension] tensors."""
 
-def make_source(config, device="cpu"):
+def make_source(config, device="cpu", *, planned_tokens=None):
     """Construct the selected benchmark lazily; core imports need no LLM packages."""
     data = config["data"]
     if data["kind"] in ("synthetic", "superposition"):
@@ -8,7 +8,7 @@ def make_source(config, device="cpu"):
         return SyntheticSource(data, device=device, input_dim=config["model"]["input_dim"])
     if data["kind"] == "gemma":
         from .gemma import CachedActivationStream
-        return CachedActivationStream(data, device=device)
+        return CachedActivationStream(data, device=device, planned_tokens=planned_tokens)
     if data["kind"] == "toy":
         from .toy import ToySource
         return ToySource(config, device=device)

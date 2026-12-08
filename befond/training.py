@@ -9,7 +9,7 @@ import argparse
 import json
 import math
 from collections import deque
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 import numpy as np
@@ -20,10 +20,10 @@ from .config import (LOGGING_DEFAULTS, TrainConfig, compact_settings, json_ready
                      load_config, resolve_config, write_config)
 from .horizon import horizon_probabilities
 from .inference import bernoulli_kl
-from .learning import project_prior_mean, update_prior_
-from .distributed import (barrier, cleanup_distributed, init_distributed,
-                          infer_distributed, is_distributed, is_main_process, partition_batch,
-                          update_parameters_distributed_, weighted_mean)
+from .learning import prior_logits_from_mean, project_prior_mean, update_prior_
+from .distributed import (all_accept, barrier, cleanup_distributed, init_distributed,
+                          infer_distributed, is_distributed, is_main_process, sample_partitioned,
+                          reduce_sum_and_count, update_parameters_distributed_, weighted_mean)
 from .model import BeFOND, ModelConfig
 from .schedules import LRSchedule
 
@@ -67,9 +67,10 @@ def prior_target(model, source, cfg, step, *, fast=None):
     window_size = cfg.ngd_prior_kl_window
     event = step // cfg.ngd_prior_update_every
     rate_sum, count, rejected, depths = None, 0, False, []
+    accept_step = all_accept if is_distributed() else None
     for index in range(cfg.ngd_prior_n_batches):
-        x = source.sample(cfg.ngd_prior_batch_size or cfg.batch_size,
-                          event * cfg.ngd_prior_n_batches + index, stream="prior")
+        x = sample_partitioned(source, cfg.ngd_prior_batch_size or cfg.batch_size,
+                               event * cfg.ngd_prior_n_batches + index, stream="prior")
         logits = model.initial_logits(len(x))
         if fast is None:
             drive, diagonal = model.inference_terms(x)
@@ -80,16 +81,18 @@ def prior_target(model, source, cfg, step, *, fast=None):
             previous = logits
             if fast is None:
                 result = model.inference_step(x, previous, beta=cfg.kl_beta,
-                                              drive=drive, gram_diagonal=diagonal)
+                                              drive=drive, gram_diagonal=diagonal,
+                                              accept_step=accept_step)
                 logits = result.logits
             else:
                 logits, _, _ = next(frames)
             if auto and depth > window_size:
                 movement = (bernoulli_kl(logits, previous).sum(-1).mean() if fast is None
-                            else fast.movement(logits, previous)).item()
-                window.append(movement)
+                            else fast.movement(logits, previous))
+                window.append(weighted_mean(movement, len(x)).item())
                 if len(window) == window_size:
-                    passing = passing + 1 if sum(window) / window_size <= threshold else 0
+                    average = sum(window) / window_size
+                    passing = passing + 1 if math.isfinite(average) and average <= threshold else 0
                     if passing >= 3:
                         break
         if auto:
@@ -103,6 +106,9 @@ def prior_target(model, source, cfg, step, *, fast=None):
         rate_sum = current if rate_sum is None else rate_sum + current
         count += len(x)
         depths.append(depth)
+    if is_distributed():
+        rate_sum, global_count = reduce_sum_and_count(rate_sum, count)
+        count = int(global_count.item())
     return rate_sum / count, {"prior_rejected": int(rejected),
                               "prior_inference_steps": sum(depths) / len(depths),
                               "prior_examples": count}
@@ -144,6 +150,21 @@ def _open_wandb(config):
                       config=json_ready(config), name=options.get("name"))
 
 
+@contextmanager
+def _gemma_reference_precision(device):
+    """Use the rebuttal's FP32 reference arithmetic for the duration of the fit."""
+    precision = torch.get_float32_matmul_precision()
+    cudnn_tf32 = torch.backends.cudnn.allow_tf32
+    try:
+        torch.set_float32_matmul_precision("highest")
+        torch.backends.cudnn.allow_tf32 = False
+        with torch.autocast(torch.device(device).type, enabled=False):
+            yield
+    finally:
+        torch.backends.cudnn.allow_tf32 = cudnn_tf32
+        torch.set_float32_matmul_precision(precision)
+
+
 @torch.no_grad()
 def train(config, output_dir, device="cpu", resume=None, *, source=None):
     """Run one experiment and return the trained model.
@@ -154,6 +175,13 @@ def train(config, output_dir, device="cpu", resume=None, *, source=None):
     the learning-rate schedule, so staged runs match uninterrupted training.
     """
     config = resolve_config(config)
+    reference_gemma = (config.get("data", {}).get("kind") == "gemma" and
+                       config["train"]["ngd_backend"] == "reference")
+    with _gemma_reference_precision(device) if reference_gemma else nullcontext():
+        return _train(config, output_dir, device, resume, source)
+
+
+def _train(config, output_dir, device, resume, source):
     cfg = TrainConfig(**config["train"])
     device = init_distributed(device)
     main_process = is_main_process()
@@ -191,7 +219,7 @@ def train(config, output_dir, device="cpu", resume=None, *, source=None):
         control = L0Controller(cfg, config.get("evaluation", {}), model, fast, state.get("l0_control"), start)
     if source is None:
         from .data import make_source
-        source = make_source(config, device=device)
+        source = make_source(config, device=device, planned_tokens=cfg.train_steps * cfg.batch_size)
     if state.get("source_state") is not None:
         source.load_state_dict(state["source_state"])
     output_dir = Path(output_dir).expanduser()
@@ -222,13 +250,19 @@ def train(config, output_dir, device="cpu", resume=None, *, source=None):
     schedule = LRSchedule(cfg.scheduler_type, cfg.lr, cfg.lr_min, cfg.train_steps,
                           cfg.warmup_portion, cfg.warm_restart, cfg.warm_restart_peak_mult)
     if start == 0:
-        initial_norm = cfg.initial_decoder_norm
-        if initial_norm is None and cfg.decoder_norm_method == "soft" and model.config.init_scale is None:
-            initial_norm = cfg.decoder_norm_target
-        if initial_norm is not None:
-            model.decoder.mul_(initial_norm / model.decoder.norm(dim=0).clamp_min(1e-12))
-        model.prior_logits.copy_(torch.logit(project_prior_mean(
-            model.prior, cfg.r0_budget, cfg.r0_floor)))
+        if cfg.initial_decoder_norm is not None:
+            model.decoder.mul_(cfg.initial_decoder_norm / model.decoder.norm(dim=0).clamp_min(1e-12))
+        elif cfg.decoder_norm_method == "soft" and model.config.init_scale is None:
+            # The research decoder stored atoms in contiguous rows.
+            norms = model.decoder.T.contiguous().norm(dim=1)
+            zero = norms == 0
+            model.decoder[0, zero] = 1.0
+            norms[zero] = 1.0
+            model.decoder.div_(norms).mul_(cfg.decoder_norm_target)
+        prior = model.prior
+        projected = project_prior_mean(prior, cfg.r0_budget, cfg.r0_floor)
+        if not torch.equal(projected, prior):
+            model.prior_logits.copy_(prior_logits_from_mean(projected))
     run = _open_wandb(config) if main_process else None
     stop = min(cfg.train_steps, cfg.stop_after_updates or cfg.train_steps)
     completed = start
@@ -242,7 +276,7 @@ def train(config, output_dir, device="cpu", resume=None, *, source=None):
                 if run is not None:
                     run.log(metrics, step=start)
             for step in range(start, stop):
-                x = partition_batch(source.sample(cfg.batch_size, step, stream="train"))
+                x = sample_partitioned(source, cfg.batch_size, step, stream="train")
                 rng = np.random.default_rng([model.config.seed, step])
                 depth = int(rng.choice(model.config.t_outer, p=probabilities)) + 1
                 rate = schedule(step)

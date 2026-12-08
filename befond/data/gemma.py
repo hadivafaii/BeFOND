@@ -7,6 +7,7 @@ import pathlib
 import numpy as np
 import torch
 
+from ..distributed import partition
 from .gemma_spec import (
 	ACTIVATION_BUFFER_TOKENS, CONTEXT_LENGTH, DATA_MANIFEST, DATA_SEED,
 	DATASET_NAME, DATASET_REVISION, EVAL_DEFAULTS,
@@ -152,7 +153,7 @@ class GemmaActivationSource:
 class CachedActivationStream:
     """Read a finite token prefix with deterministic, bounded block shuffling."""
 
-    def __init__(self, config, device="cpu"):
+    def __init__(self, config, device="cpu", *, planned_tokens=None):
         from .activation_cache import CachedGemmaActivationSource
         from .normalization import ActivationNormalizer
         self.config = config
@@ -165,6 +166,9 @@ class CachedActivationStream:
                 raise ValueError(f"Gemma reference data checksum mismatch: {manifest}")
         self.source = CachedGemmaActivationSource(config["path"], device=device)
         self.num_tokens = int(config.get("training_tokens", self.source.num_tokens))
+        if planned_tokens is not None:
+            # Shuffle only rows in the run's complete batches, including its last block.
+            self.num_tokens = min(self.num_tokens, planned_tokens)
         if not 0 < self.num_tokens <= self.source.num_tokens:
             raise ValueError("Requested training prefix exceeds prepared activations.")
         self.normalization_path = config.get("normalization_path")
@@ -184,14 +188,26 @@ class CachedActivationStream:
             start = (step * batch_size) % self._validation.num_tokens
             count = min(batch_size, self._validation.num_tokens - start)
             return self.normalizer.transform(self._validation.read(start, count))
+        return self.sample_partitioned(batch_size, step, stream=stream, rank=0, world_size=1)
+
+    def sample_partitioned(self, batch_size, step, *, stream, rank, world_size):
+        """Whiten only this rank's rows from the global training or prior batch."""
         # The separate prior feeder revisits the same train prefix, on its own step counter.
-        batches = self.num_tokens // batch_size
+        batches, remainder = divmod(self.num_tokens, batch_size)
+        if stream == "prior" and remainder:
+            batches += 1
         if batches < 1:
             raise ValueError("Training prefix is smaller than one batch.")
         start = (int(step) % batches) * batch_size
+        size = min(batch_size, self.num_tokens - start)
+        if size < world_size:
+            raise ValueError("Activation batch has fewer samples than workers.")
+        span = partition(size, rank, world_size)
+        stop = start + span.stop
+        start += span.start
         if self.buffer_tokens == 0:
-            return self.normalizer.transform(self.source.read(start, batch_size))
-        stop, pieces = start + batch_size, []
+            return self.normalizer.transform(self.source.read(start, stop - start))
+        pieces = []
         while start < stop:
             block, offset = divmod(start, self.buffer_tokens)
             saved = self._blocks.get(stream)

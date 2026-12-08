@@ -29,6 +29,35 @@ def configuration():
     })
 
 
+def test_gemma_reference_training_scopes_precision(tmp_path, monkeypatch):
+    import befond.training as training
+
+    config = configuration()
+    config["data"]["kind"] = "gemma"
+    original = torch.get_float32_matmul_precision(), torch.backends.cudnn.allow_tf32
+    seen = []
+
+    def observe(*args):
+        seen.append((torch.get_float32_matmul_precision(), torch.backends.cuda.matmul.allow_tf32,
+                     torch.backends.cudnn.allow_tf32, torch.is_autocast_enabled("cpu")))
+        raise InterruptedError
+
+    monkeypatch.setattr(training, "_train", observe)
+    try:
+        torch.set_float32_matmul_precision("medium")
+        torch.backends.cudnn.allow_tf32 = True
+        with torch.autocast("cpu"):
+            with pytest.raises(InterruptedError):
+                train(config, tmp_path)
+            config["data"]["kind"] = "toy"
+            with pytest.raises(InterruptedError):
+                train(config, tmp_path)
+        assert seen == [("highest", False, False, False), ("medium", True, True, True)]
+    finally:
+        torch.set_float32_matmul_precision(original[0])
+        torch.backends.cudnn.allow_tf32 = original[1]
+
+
 def test_training_resume_and_portable_bundle(tmp_path):
     config = configuration()
     uninterrupted = train(config, tmp_path / "continuous")

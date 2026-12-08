@@ -66,7 +66,15 @@ def partition_batch(global_batch):
     return global_batch[partition(len(global_batch), dist.get_rank(), world)]
 
 
-def _all_accept(accepted):
+def sample_partitioned(source, batch_size, step, *, stream):
+    """Read this rank's rows of the global training or prior batch."""
+    if is_distributed() and hasattr(source, "sample_partitioned"):
+        return source.sample_partitioned(batch_size, step, stream=stream,
+                                         rank=dist.get_rank(), world_size=dist.get_world_size())
+    return partition_batch(source.sample(batch_size, step, stream=stream))
+
+
+def all_accept(accepted):
     """Require every shard to pass the same guarded inference proposal."""
     accepted = accepted.to(dtype=torch.int32)
     dist.all_reduce(accepted, op=dist.ReduceOp.MIN)
@@ -77,10 +85,10 @@ def infer_distributed(model, x, **kwargs):
     """Infer one global batch split across ranks with a shared guarded gain.
 
     All ranks must enter together. Ordinary ``model.infer`` remains local for
-    replicated prior batches and validation performed only on the main rank.
+    validation performed only on the main rank.
     """
     if is_distributed():
-        kwargs["accept_step"] = _all_accept
+        kwargs["accept_step"] = all_accept
     return model.infer(x, **kwargs)
 
 
@@ -102,13 +110,19 @@ def gather_rows(local):
     return torch.cat([part[:length] for part, length in zip(output.split(width), lengths)])
 
 
+def reduce_sum_and_count(total, count):
+    """Sum a sufficient statistic and its sample count in one collective."""
+    packed = torch.cat((total.reshape(-1), total.new_tensor([count])))
+    dist.all_reduce(packed)
+    return packed[:-1].reshape_as(total), packed[-1]
+
+
 def weighted_mean(value, count):
     """Reduce local means using their sample counts (including uneven batches)."""
     if not is_distributed():
         return value
-    packed = torch.cat((value.reshape(-1) * count, value.new_tensor([count])))
-    dist.all_reduce(packed)
-    return (packed[:-1] / packed[-1]).reshape_as(value)
+    total, n = reduce_sum_and_count(value * count, count)
+    return total / n
 
 
 def _solver_diagnostics(diagnostics, device):

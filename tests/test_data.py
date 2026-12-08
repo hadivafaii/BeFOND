@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import torch
@@ -43,7 +44,7 @@ def test_normalization_bundle_and_raw_decoder(tmp_path):
 
 
 def test_gemma_bf16_shards_and_deterministic_shuffle(tmp_path):
-    from befond.data import gemma_spec as spec
+    from befond.data import gemma_spec as spec, make_source
     from befond.data.activation_cache import cache_identity, CachedGemmaActivationSource
     from befond.data.gemma import CachedActivationStream
 
@@ -83,6 +84,24 @@ def test_gemma_bf16_shards_and_deterministic_shuffle(tmp_path):
     torch.testing.assert_close(stream.sample(3, 0, "prior"), oracle[:3])
     torch.testing.assert_close(stream.sample(3, 0), oracle[:3])
     torch.testing.assert_close(stream.sample(3, 0, "validation"), expected[:3].float())
+
+    # Two complete three-token updates fit an eight-token budget. The private
+    # feeder permutes four rows in the first block and only two in the last.
+    data = {"data": {**config, "kind": "gemma"}}
+    planned = make_source(data, planned_tokens=6)
+    final_order = np.random.default_rng(np.random.SeedSequence([17, 1])).permutation(2) + 4
+    ordered = torch.cat((oracle, expected[final_order].float()))
+    torch.testing.assert_close(planned.sample(3, 1), ordered[3:])
+    with patch.object(planned.normalizer, "transform", wraps=planned.normalizer.transform) as whiten:
+        for rank, rows in enumerate((ordered[3:5], ordered[5:])):
+            batch = planned.sample_partitioned(3, 1, stream="train", rank=rank, world_size=2)
+            torch.testing.assert_close(batch, rows)
+            torch.testing.assert_close(whiten.call_args.args[0], rows)
+        # Four-token prior batches leave a final two-token batch, split one per worker.
+        for rank in range(2):
+            batch = planned.sample_partitioned(4, 1, stream="prior", rank=rank, world_size=2)
+            torch.testing.assert_close(batch, ordered[4 + rank:5 + rank])
+    assert make_source(data, planned_tokens=16).num_tokens == 8
     source.close()
 
 

@@ -27,7 +27,7 @@ python -m experiments.gemma.evaluate CHECKPOINT --device cuda:0 --output outputs
 
 Preparation reserves disjoint document ranges for 65,536 validation tokens, 65,536 calibration tokens, and 500 million training tokens from Pile Uncopyrighted. It tokenizes each document separately with BOS and at most 1,024 tokens, without packing; BOS and padding activations are excluded. Extraction stores native BF16 activations in verified, resumable shards.
 
-The full training activation cache occupies about **2.30 TB**, before model weights, token files, evaluation caches, and checkpoints. Whitening uses all 500 million prepared training tokens. Normalization accumulation can resume from its saved progress. The default training recipe uses the first 50 million tokens, a global batch of 4,096, 12,207 updates, 16,384 dictionary atoms, and a maximum training inference horizon of 100. Final evaluation uses 10 inference steps; training validation uses 100. Recorded evaluation overrides are applied separately from the training inference settings. For an older checkpoint whose saved config uses 100 evaluation steps, pass `--steps 10` explicitly, or supply the matching selected paper config.
+The full training activation cache occupies about **2.30 TB**, before model weights, token files, evaluation caches, and checkpoints. Whitening uses all 500 million prepared training tokens. Normalization accumulation can resume from its saved progress. The default recipe uses 16,384 dictionary atoms and a maximum training inference horizon of 100. Its 50 million-token budget allows 12,207 complete batches of 4,096 tokens. The feeder shuffles the first 49,999,872 tokens in blocks, then each worker whitens its share of each batch. Final evaluation uses 10 inference steps; training validation uses 100. Recorded evaluation overrides are applied separately from the training inference settings. For an older checkpoint whose saved config uses 100 evaluation steps, pass `--steps 10` explicitly, or supply the matching selected paper config.
 
 For a bounded preparation check, `prepare` accepts `--training-tokens`, `--validation-tokens`, and `--calibration-tokens`. Use a separate data directory and update the configuration's data paths and token budget. Reduced preparation changes the fitted normalization and is not the full default experiment.
 
@@ -70,6 +70,19 @@ verify the prepared-data and whitening manifests. The 48 training shards
 and two held-out splits require approximately 233 GB. Keep the original
 whitener fitted on 500M tokens for the 50M-token training prefix. The model
 index also gives the command to fetch a trained checkpoint directly.
+
+To compare a fresh run's weights with the published fit, pass its retained
+checkpoints to the comparison command. It reads the width, seed and update
+from each file and verifies the matching Hugging Face checkpoint by SHA-256.
+For each parameter it reports bitwise equality, maximum absolute error and
+the L2 norm of the difference divided by the reference L2 norm.
+
+```bash
+python -m experiments.gemma.compare_weights \
+  outputs/gemma-16k-s0/checkpoints/checkpoint-00001000.pt \
+  outputs/gemma-16k-s0/checkpoints/checkpoint-00012000.pt \
+  outputs/gemma-16k-s0/checkpoints/checkpoint-00012207.pt
+```
 
 ### Evaluation and dictionary comparisons
 

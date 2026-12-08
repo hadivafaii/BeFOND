@@ -65,6 +65,12 @@ def project_prior_mean(proposal, budget=None, floor=0.0):
     return shifted(hi).to(proposal.dtype)
 
 
+def prior_logits_from_mean(mean):
+    """Invert the Bernoulli mean in FP64 before storing the fitted logits."""
+    probability = mean.double()
+    return (probability.log() - torch.log1p(-probability)).to(mean.dtype)
+
+
 @torch.no_grad()
 def update_prior_(model, target_mean, learning_rate, beta=1.0, delta_t=1.0,
                   budget=None, floor=0.0):
@@ -75,7 +81,7 @@ def update_prior_(model, target_mean, learning_rate, beta=1.0, delta_t=1.0,
         proposal = exponential_relaxation(model.prior, target_mean,
                                           learning_rate * beta, delta_t).clamp_min(1e-12)
         mean = project_prior_mean(proposal, budget, floor)
-        model.prior_logits.copy_(torch.logit(mean))
+        model.prior_logits.copy_(prior_logits_from_mean(mean))
     return {"prior_delta_norm": (model.prior_logits - previous).norm().item(),
             "prior_rate_mean": model.prior.mean().item(),
             "prior_target_mean": target_mean.mean().item()}
