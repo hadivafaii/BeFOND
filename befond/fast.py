@@ -205,8 +205,8 @@ class FastNGD:
         key = (weight._version, weight.data_ptr(), logvar._version, logvar.data_ptr())
         if key != self._cache_key:
             self._constants = None  # Release the previous decoder before allocating its replacement.
-            phi = weight.to(self.mm_dtype)
-            phi_t = phi.T.contiguous()
+            phi_t = weight.T.to(self.mm_dtype).contiguous()
+            phi = phi_t.T.contiguous()
             low_t = None if self.mm_dtype == weight.dtype else (weight.T - phi_t.float()).to(self.mm_dtype)
             precision = self.model.precision
             diagonal = self.model.gram_diagonal(precision)
