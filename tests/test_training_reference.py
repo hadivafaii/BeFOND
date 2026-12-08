@@ -28,12 +28,13 @@ class ControlledSource:
 
 # Dense updates have independent matrix-exponential checks; retain a research
 # comparison for capped-quadratic updates alongside the two prior-stop outcomes.
-@pytest.mark.parametrize("init_scale,reject_threshold,solver,metric", [
-    (None, 10.0, "dense", "prior"),
-    (1.2, 1e-16, "capped_quadratic", "factorized_posterior"),
+@pytest.mark.parametrize("init_scale,reject_threshold,solver,metric,backend", [
+    (None, 10.0, "dense", "prior", "reference"),
+    (1.2, 1e-16, "capped_quadratic", "factorized_posterior", "reference"),
+    (None, 10.0, "matrix_free_phi1_auto", "prior", "fast"),
 ])
 def test_training_matches_original_trainer(tmp_path, monkeypatch, init_scale, reject_threshold,
-                                          solver, metric):
+                                          solver, metric, backend):
     sys.path.insert(0, REFERENCE)
     from fondv2.common.datafeeder import StationaryFeeder
     from fondv2.main.config_model import ConfigPoisVAE
@@ -60,6 +61,7 @@ def test_training_matches_original_trainer(tmp_path, monkeypatch, init_scale, re
     config = resolve_config({
         "model": {"input_dim": 5, "num_latents": 7, "seed": 10,
                   "init_scale": init_scale, "fit_dec_bias": True,
+                  "inference_integrator": "etd1",
                   "inference_prior_retention": 0.999, "inference_h": 1.5,
                   "t_outer": 5, "t_inner": 1},
         "train": {"train_steps": 8, "batch_size": 5, "lr": 0.01, "lr_min": 0.002,
@@ -72,6 +74,7 @@ def test_training_matches_original_trainer(tmp_path, monkeypatch, init_scale, re
                   "ngd_prior_kl_threshold": [0.01, 0.005],
                   "ngd_prior_kl_reject_threshold": reject_threshold,
                   "ngd_decoder_solver": solver, "ngd_decoder_metric": metric,
+                  "ngd_backend": backend, "ngd_fast_mm_dtype": "fp32",
                   "r0_budget": 0.03, "r0_floor": 0.015, "ngd_fisher_damping": 1e-6,
                   "decoder_norm_method": "soft", "decoder_norm_target": 0.4,
                   "decoder_norm_lamb_start": 0.5, "decoder_norm_lamb_end": 1.5,
@@ -91,9 +94,9 @@ def test_training_matches_original_trainer(tmp_path, monkeypatch, init_scale, re
                     if key not in ("input_dim", "num_latents")}
     original_model = PoissonVAE(ConfigPoisVAE(
         dataset="ActivationVectors5", latent_channels=7, learning_mode="ngd",
-        inference_mode="exact", truncation_ceiling=1, **model_values))
+        inference_mode="exact", stochastic=False, truncation_ceiling=1, **model_values))
     train_values = {key: value for key, value in config["train"].items()
-                    if key not in ("stop_after_updates", "initial_decoder_norm")}
+                    if key not in ("stop_after_updates", "initial_decoder_norm", "keep_step_checkpoints")}
     train_values["eval_freq"] = 1000
     original_config = ConfigTrain(**train_values)
     trainer = Trainer(original_model, original_config, device="cpu", verbose=False,

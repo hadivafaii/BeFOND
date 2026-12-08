@@ -6,7 +6,7 @@ Gaussian decoder with natural-gradient updates. It has no learned encoder and
 does not backpropagate through the inference trajectory.
 
 This repository also contains the available comparison implementations:
-Miguel's mean-field model, David's full-width synthetic SAE recipes,
+Miguel's mean-field and GAMP models, David's full-width synthetic SAE recipes,
 and six PyTorch SAE families. Training, data preparation, evaluation, and
 checkpoint loading live together here.
 
@@ -82,10 +82,9 @@ version. They are not frozen recipes for the earlier conference manuscript.
 
 General model defaults are defined in `ModelConfig` in [`model.py`](befond/model.py),
 and training defaults in `TrainConfig` in [`config.py`](befond/config.py).
-BeFOND uses `model.inference_integrator: "etd1_guarded"` by default for every
-dataset and the toy example. The original `etd1` and `euler` integrators remain
-available; see the [inference guide](docs/algorithm.md#inference) for their
-behavior and the guarded update's acceptance rule.
+The core model and toy example default to `etd1_guarded`. The Gemma paper recipes
+explicitly select the original `etd1` update. The [inference guide](docs/algorithm.md#inference)
+covers both and the available Euler integrator.
 Each experiment JSON exposes model, training, data, and evaluation settings.
 Every run saves the fully resolved configuration. Command-line overrides are
 explicit, and misspelled keys fail:
@@ -100,7 +99,7 @@ Changing width does not silently retune the prior probability or other
 hyperparameters. Inspect and change those settings explicitly when needed.
 
 The [selected Gemma paper models](experiments/gemma/PAPER_MODELS.md) provide
-BeFOND configurations for all four widths and seeds 0–2, the selected baseline
+BeFOND configurations for all four widths and seeds 0–4, the selected baseline
 parameters and checkpoint identities, and the remaining baseline retraining
 requirements. Synthetic inputs default to unwhitened; final Gemma BeFOND
 evaluation defaults to 10 steps.
@@ -136,6 +135,18 @@ For Gemma, use a separate Python 3.11 environment and `pip install -e '.[gemma]'
 For Miguel and David, follow their package READMEs and pinned requirements;
 install this repository into each environment with `pip install --no-deps -e .`.
 
+## Research and reproduction
+
+| Task | Start here |
+| --- | --- |
+| Train with accelerated Bernoulli NGD or a target mean L0 | [Training options](docs/algorithm.md) |
+| Reproduce the five-seed Gemma study, evaluate checkpoints and compare dictionaries | [Gemma experiments](experiments/gemma/README.md) |
+| Calibrate a pretrained SAE or select its atom norm using observations | [Dictionary calibration and norm selection](docs/experiments.md#calibrate-an-existing-sae) |
+| Schedule and resume a hyperparameter sweep, or inspect W&B runs | [Sweep launcher](docs/experiments.md#schedule-a-grid-of-fits) · [Explorer](experiments/explorer/README.md) |
+| Compare SAE feature overlap on Pythia activations | [Pythia experiment](experiments/pythia/README.md) |
+| Experiment with Poisson counts, truncated backpropagation and convolutional dictionaries | [Count models](experiments/counts/README.md) · [Vision experiments](experiments/vision/README.md) |
+| Read the measurements underlying paper figures and tables | [Numerical results](results/README.md) |
+
 ## Checkpoints
 
 A run writes `checkpoint.pt` for continuation and `pretrained/` for inference.
@@ -146,12 +157,10 @@ fitted normalization transform. They support arbitrary released widths.
 from befond.checkpoints import from_pretrained
 
 model = from_pretrained("outputs/toy/pretrained", device="cpu")
-# Once checkpoints are published:
-# model = from_pretrained(repo_id, subfolder=width_folder, revision=commit, device="cuda:0")
 ```
 
 The loader accepts an explicit Hugging Face repository, subfolder, and revision;
-it does not assume a release already exists. Install `.[hub]` for Hub downloads.
+the [Gemma model index](experiments/gemma/PAPER_MODELS.md) identifies the archived research checkpoints and their revisions. Install `.[hub]` for Hub downloads.
 See [`docs/checkpoints.md`](docs/checkpoints.md) for research-checkpoint conversion,
 normalization, and the release layout. David's already-published synthetic SAE
 checkpoints have their own loader in [`baselines/david`](baselines/david).

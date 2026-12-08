@@ -1,0 +1,4 @@
+{
+  "config": "toy.json",
+  "grid": {"model.seed": [0, 1], "train.kl_beta": [0.5, 1.0]}
+}

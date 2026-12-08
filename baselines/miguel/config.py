@@ -1,4 +1,4 @@
-"""All current MF defaults and benchmark presets (no accelerator imports)."""
+"""All current MF/GAMP defaults and benchmark presets (no accelerator imports)."""
 from dataclasses import dataclass
 
 @dataclass(frozen=True)
@@ -37,28 +37,29 @@ def selected_config(method, width, seed, target='saebench', training_tokens=None
                       normalization='whiten', prior=.01*16384/width, clip_ratio=3., skip_ratio=5.,
                       guard_warmup=2000, max_skip_rate=.2)
     widths = {'saebench': (16384, 65536), 'synthsaebench': (16384,)}
-    if method != 'mf' or target not in widths or width not in widths[target] or seed not in range(5):
+    if method not in ('mf', 'gamp') or target not in widths or width not in widths[target] or seed not in range(5):
         raise ValueError('Choose a supported benchmark/width and model seed 0–4')
     if target == 'synthsaebench':
         if training_tokens is not None:
             raise ValueError('--training-tokens is only for SAEBench')
-        w, moment = .001, .003
+        w, moment = (.001, .003) if method == 'mf' else (.03, .03)
         return Config(method=method, target=target, width=width, dim=768,
                       seed=seed, init_backend='gpu', batch=1024, buffer=8192,
-                      tokens=199_999_488, damping=.2,
-                      first_damping=1.,
+                      tokens=199_999_488, damping=.2 if method == 'mf' else .5,
+                      first_damping=1. if method == 'mf' else .5,
                       w_lr=w, moment_lr=moment)
     budget = 50_000_000 if training_tokens is None else training_tokens
     if budget not in (50_000_000, 500_000_000):
         raise ValueError('SAEBench training_tokens must be 50000000 or 500000000')
+    rate = .001 if width == 16384 else .003
     w_rate = .0003
     if budget == 500_000_000:
+        rate = .003 if width == 16384 else .001
         w_rate = .0003 if width == 16384 else .0001
     return Config(method=method, width=width, seed=seed,
                   tokens=budget//2048*2048,
                   init_backend='cpu' if width == 16384 else 'gpu',
-                  damping=.2,
-                  first_damping=1.,
-                  w_lr=w_rate,
-                  moment_lr=.01)
-
+                  damping=.2 if method == 'mf' else .5,
+                  first_damping=1. if method == 'mf' else .5,
+                  w_lr=w_rate if method == 'mf' else rate,
+                  moment_lr=.01 if method == 'mf' else rate)

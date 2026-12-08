@@ -7,6 +7,7 @@ Unknown fields are errors: an override must never silently do nothing.
 
 import copy
 import json
+import math
 from dataclasses import MISSING, asdict, dataclass, fields
 from importlib.metadata import distribution
 from pathlib import Path
@@ -27,6 +28,8 @@ class TrainConfig:
     horizon_dist: str = "exp-10"
 
     ngd_delta_t: float = 1.0
+    ngd_backend: str = "reference"
+    ngd_fast_mm_dtype: str = "bf16"
     ngd_decoder_metric: str = "prior"
     ngd_decoder_solver: str = "dense"
     ngd_fisher_damping: float = 0.0
@@ -51,6 +54,13 @@ class TrainConfig:
     ngd_prior_n_batches: int = 1
     r0_budget: float | None = 0.01
     r0_floor: float = 0.0
+    l0_target: float | None = None
+    l0_control_gain: float = 0.1
+    l0_control_lr_scaled: bool = False
+    l0_control_max_step: float = 0.05
+    l0_control_bounds: tuple[float, float] = (0.05, 20.0)
+    l0_control_n_samples: int = 2048
+    l0_calibration_n_samples: int | None = None
 
     decoder_norm_method: str = "none"
     initial_decoder_norm: float | None = None
@@ -64,6 +74,7 @@ class TrainConfig:
     eval_n_batches: int = 1
     eval_final_n_samples: int | None = None
     chkpt_freq: int = 6000
+    keep_step_checkpoints: bool = False
     log_freq: int = 10
 
     def __post_init__(self):
@@ -76,6 +87,24 @@ class TrainConfig:
             raise ValueError("eval_freq and chkpt_freq must be nonnegative (0 disables)")
         if self.ngd_moment_mode != "current":
             raise ValueError("BeFOND uses the current Bernoulli posterior moments")
+        if self.ngd_backend not in ("fast", "reference") or self.ngd_fast_mm_dtype not in ("bf16", "fp32"):
+            raise ValueError("Choose ngd_backend=reference or fast and ngd_fast_mm_dtype=bf16 or fp32")
+        if self.l0_target is not None:
+            if not 0 < self.l0_target < math.inf or self.decoder_norm_method != "soft":
+                raise ValueError("l0_target requires a positive, finite target and decoder_norm_method=soft")
+            if not isinstance(self.decoder_norm_target, (float, int)) or not 0 < self.decoder_norm_target < math.inf:
+                raise ValueError("l0_target requires a positive scalar decoder_norm_target")
+            if not (0 <= self.l0_control_gain < math.inf and 0 < self.l0_control_max_step < math.inf
+                    and isinstance(self.l0_control_n_samples, int) and self.l0_control_n_samples >= 1
+                    and isinstance(self.l0_control_bounds, (list, tuple)) and len(self.l0_control_bounds) == 2
+                    and 0 < self.l0_control_bounds[0] <= 1 <= self.l0_control_bounds[1] < math.inf):
+                raise ValueError("Invalid L0 controller gain, step, sample count, or gauge bounds")
+            if self.l0_control_lr_scaled and self.lr <= 0:
+                raise ValueError("Learning-rate-scaled L0 control requires a positive peak lr")
+        if self.l0_calibration_n_samples is not None and (
+                self.l0_target is None or not isinstance(self.l0_calibration_n_samples, int)
+                or self.l0_calibration_n_samples < 1):
+            raise ValueError("l0_calibration_n_samples requires l0_target and a positive sample count")
         if self.kl_beta < 0 or self.ngd_delta_t <= 0:
             raise ValueError("kl_beta must be nonnegative and ngd_delta_t positive")
         if not 0 <= self.r0_floor < 1:

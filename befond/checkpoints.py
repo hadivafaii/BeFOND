@@ -29,7 +29,8 @@ def _atomic_save(payload, path):
     os.replace(temporary, path)
 
 
-def save_checkpoint(model, path, *, config, step, source_state=None):
+def save_checkpoint(model, path, *, config, step, source_state=None, l0_control=None,
+                    keep_step_checkpoint=False):
     """Save the completed update count and all state required by the trainer."""
     payload = {
         "schema_version": SCHEMA_VERSION,
@@ -42,7 +43,18 @@ def save_checkpoint(model, path, *, config, step, source_state=None):
     }
     if model.decoder.device.type == "cuda":
         payload["cuda_rng_state"] = torch.cuda.get_rng_state(model.decoder.device).cpu()
+    if l0_control is not None:
+        payload["l0_control"] = l0_control
     _atomic_save(payload, path)
+    if keep_step_checkpoint:
+        directory = Path(path).parent / "checkpoints"
+        directory.mkdir(exist_ok=True)
+        # The next save atomically replaces the latest path. Its hard link keeps
+        # these original bytes without copying a wide dictionary a second time.
+        try:
+            os.link(path, directory / f"checkpoint-{step:08d}.pt")
+        except FileExistsError:
+            pass  # A regular and final save can refer to the same completed step.
 
 
 def load_checkpoint(path, device="cpu"):

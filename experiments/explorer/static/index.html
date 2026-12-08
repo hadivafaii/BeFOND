@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>FOND · Run explorer</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <header class="app-header">
+      <a class="brand" href="#" aria-label="FOND run explorer"
+        ><span class="brand-mark">F</span
+        ><span
+          >FOND <span class="brand-slash">/</span>
+          <span class="brand-sub">Run explorer</span></span
+        ></a
+      >
+      <div class="header-actions">
+        <span id="connection" class="connection">Local · W&B read-only</span
+        ><button id="save-view" class="button quiet" disabled>
+          Save comparison</button
+        ><button
+          id="refresh"
+          class="button quiet"
+          disabled
+          title="Refresh the selected runs and evaluations from W&B"
+        >
+          ↻ Refresh</button
+        ><button id="export" class="button" disabled>
+          Export HTML <span aria-hidden="true">↗</span>
+        </button>
+      </div>
+    </header>
+    <div class="app-layout">
+      <aside class="sidebar" aria-label="Run browser">
+        <div class="sidebar-heading">
+          <h1>Runs</h1>
+          <span id="catalog-count" class="count">0</span>
+        </div>
+        <form id="browse-form">
+          <label class="field"
+            >W&B project<input
+              id="project"
+              placeholder="entity/project"
+              autocomplete="off"
+              spellcheck="false"
+          /></label>
+          <button type="submit" id="browse" class="button full">
+            Browse project <span aria-hidden="true">→</span>
+          </button>
+        </form>
+        <label class="field search-field"
+          ><span>Find or add runs</span
+          ><input
+            id="search"
+            type="search"
+            placeholder="Name, tags, or IDs separated by commas…"
+            autocomplete="off"
+            spellcheck="false"
+            aria-describedby="run-input-hint"
+        /><span id="run-input-hint" class="hint">Paste one or more run IDs or W&B URLs, separated by commas. Runs load automatically.</span></label>
+        <details class="filter-details">
+          <summary>
+            Filters <span class="muted">& evaluation projects</span>
+          </summary>
+          <div class="filter-body">
+            <label class="field"
+              >Tag<input
+                id="tag-filter"
+                placeholder="Any tag"
+                autocomplete="off"
+            /></label>
+            <label class="field"
+              >Created on or after<input id="date-filter" type="date"
+            /></label>
+            <label class="field"
+              >Hyperparameter filter<input
+                id="config-filter"
+                placeholder="e.g. n_latents=16384"
+                autocomplete="off"
+              /><span class="hint"
+                >Use a config key, or key=value. Nested keys use /.</span
+              ></label
+            >
+            <label class="field live-only"
+              >Evaluation projects<textarea
+                id="eval-projects"
+                rows="2"
+                placeholder="Auto-discover in the source projects"
+              ></textarea
+              ><span class="hint"
+                >Optional entity/project paths, separated by commas.</span
+              ></label
+            >
+          </div>
+        </details>
+        <div class="catalog-toolbar">
+          <span id="visible-count" class="muted"
+            >Browse a project to get started</span
+          ><button id="clear-selection" class="text-button" disabled>
+            Clear
+          </button>
+        </div>
+        <div id="run-list" class="run-list">
+          <div class="sidebar-empty">
+            Your training runs and their evaluations, together in one place.
+          </div>
+        </div>
+        <button id="load-more" class="button quiet full" hidden>
+          Load more runs
+        </button>
+        <div class="sidebar-footer">
+          <button id="load" class="button primary full" disabled>
+            Load selected runs <span id="selection-count">0</span></button
+          ><label class="field saved-field"
+            >Saved comparisons<select id="saved-views">
+              <option value="">Choose a saved comparison…</option>
+            </select></label
+          >
+        </div>
+      </aside>
+      <main id="main">
+        <div
+          id="notice"
+          class="notice"
+          hidden
+          role="status"
+          aria-live="polite"
+        ></div>
+        <section id="welcome" class="welcome">
+          <div class="eyebrow">EXPERIMENTS → UNDERSTANDING</div>
+          <h2>See what changed.<br />Understand what followed.</h2>
+          <p>
+            Bring training curves, checkpoint evaluations, and the
+            hyperparameters that matter into one comparison.
+          </p>
+          <div class="welcome-steps">
+            <div>
+              <span>01</span><strong>Choose your runs</strong>
+              <p>
+                Browse a W&B project or paste a run URL into the search field.
+              </p>
+            </div>
+            <div>
+              <span>02</span><strong>Connect the evidence</strong>
+              <p>
+                Overlay learning trajectories, compare benchmarks, and inspect
+                exact values.
+              </p>
+            </div>
+            <div>
+              <span>03</span><strong>Find the differences</strong>
+              <p>
+                See only the model and training settings that diverge. Export a
+                portable comparison.
+              </p>
+            </div>
+          </div>
+          <div class="welcome-note">
+            <span class="tiny-dot"></span> Your W&B credentials stay in the
+            local Python service.
+          </div>
+        </section>
+        <section id="workspace" hidden>
+          <div class="workspace-title">
+            <div>
+              <div class="eyebrow">COMPARISON WORKSPACE</div>
+              <h2 id="comparison-title">Selected experiments</h2>
+              <p id="snapshot-meta" class="muted"></p>
+            </div>
+            <button id="compare" class="button primary compare-button">
+              <span class="compare-glyph" aria-hidden="true">⇄</span
+              ><span
+                >Compare hyperparameters<small
+                  >Focus on what changed</small
+                ></span
+              >
+            </button>
+          </div>
+          <div class="legend-toolbar">
+            <div id="selected-legend" class="selected-legend"></div>
+            <button class="button" data-open-styles>Run styles</button>
+            <label class="run-name-toggle"
+              ><span>Run names</span
+              ><select id="run-name-mode">
+                <option value="concise">Differing hyperparameters</option>
+                <option value="original">Original W&B names</option>
+              </select></label
+            >
+          </div>
+          <details id="warnings" class="warnings" hidden>
+            <summary id="warnings-title"></summary>
+            <ul id="warnings-list"></ul>
+          </details>
+          <div class="tabs" role="tablist" aria-label="Comparison views">
+            <button
+              class="tab active"
+              role="tab"
+              aria-selected="true"
+              data-tab="overview"
+            >
+              Overview</button
+            ><button
+              class="tab"
+              role="tab"
+              aria-selected="false"
+              data-tab="trajectories"
+            >
+              Learning trajectories</button
+            ><button
+              class="tab"
+              role="tab"
+              aria-selected="false"
+              data-tab="inference"
+            >
+              Inference sweeps</button
+            ><button
+              class="tab"
+              role="tab"
+              aria-selected="false"
+              data-tab="scatter"
+            >
+              Metric explorer</button
+            ><button
+              class="tab"
+              role="tab"
+              aria-selected="false"
+              data-tab="datasets"
+            >
+              Dataset breakdown
+            </button>
+          </div>
+          <div class="workspace-controls">
+            <label class="field compact"
+              >Reference run<select id="reference"></select></label
+            >
+            <div class="field compact depth-field">
+              <span id="depth-label">Evaluation depth</span>
+              <details id="depth-picker" class="depth-picker">
+                <summary aria-labelledby="depth-label depth-summary"><span id="depth-summary">Longest available</span></summary>
+                <div class="depth-menu">
+                  <div class="depth-actions">
+                    <button id="depth-longest" type="button" aria-pressed="true">Longest</button>
+                    <button id="depth-all" type="button" aria-pressed="false">All depths</button>
+                  </div>
+                  <p>Longest follows the largest logged T across selected runs. Select any combination below.</p>
+                  <div id="depth-options" role="group" aria-label="Evaluation depths"></div>
+                </div>
+              </details>
+            </div>
+            <label class="field compact"
+              >Readout<select id="readout">
+                <option value="all">All readouts</option>
+              </select></label
+            ><button id="reset-zoom" class="text-button push-right">
+              Reset all plot zoom
+            </button>
+          </div>
+          <section
+            id="view-content"
+            class="view-content"
+            aria-live="polite"
+          ></section>
+          <div id="workspace-footer" class="workspace-footer"></div>
+        </section>
+      </main>
+    </div>
+    <dialog id="plot-dialog" class="plot-dialog" aria-labelledby="plot-title">
+      <div class="plot-dialog-header">
+        <div><h2 id="plot-title">Fullscreen plot</h2><p>Hold ⌘ while scrolling to zoom, or drag a region. Use the legend to show or hide curves.</p></div>
+        <button class="button" data-open-styles>Run styles</button>
+        <button class="button close-dialog" aria-label="Exit fullscreen plot">Exit fullscreen <span aria-hidden="true">×</span></button>
+      </div>
+      <div id="fullscreen-plot-host" class="fullscreen-plot-host"></div>
+    </dialog>
+    <dialog id="style-dialog" class="style-dialog" aria-labelledby="style-title">
+      <div class="dialog-header">
+        <div><h2 id="style-title">Run styles</h2><p>Changes apply immediately to every plot and are included in saved views and HTML exports.</p></div>
+        <button class="icon-button close-dialog" aria-label="Close run styles">×</button>
+      </div>
+      <p class="style-hint">Auto keeps the line patterns that distinguish evaluation variants. Scatter colors follow “Color by” unless you set a custom run color.</p>
+      <div id="run-style-controls"></div>
+      <div class="dialog-footer">
+        <button id="reset-run-styles" class="button">Reset all styles</button>
+        <button class="button primary close-dialog">Done</button>
+      </div>
+    </dialog>
+    <dialog
+      id="compare-dialog"
+      class="compare-dialog"
+      aria-labelledby="compare-title"
+    >
+      <div class="dialog-header">
+        <div>
+          <div class="eyebrow">HYPERPARAMETER COMPARISON</div>
+          <h2 id="compare-title">What changed?</h2>
+          <p id="compare-description" class="muted">
+            Model and training settings, with operational noise removed.
+          </p>
+        </div>
+        <button class="icon-button close-dialog" aria-label="Close comparison">
+          ×
+        </button>
+      </div>
+      <div class="comparison-controls">
+        <div class="segmented" aria-label="Settings source">
+          <button data-compare-source="training" class="active">Training</button
+          ><button data-compare-source="evaluation">Evaluation</button>
+        </div>
+        <input
+          id="param-search"
+          type="search"
+          placeholder="Find a hyperparameter…"
+          aria-label="Find a hyperparameter"
+        />
+      </div>
+      <div class="comparison-nav">
+        <button id="differences-tab" class="comparison-card active">
+          <span id="diff-count">0</span
+          ><span
+            ><strong>Differences</strong
+            ><small>Only the settings that diverge</small></span
+          ></button
+        ><button id="shared-tab" class="comparison-card">
+          <span id="shared-count">0</span
+          ><span
+            ><strong>Shared settings</strong
+            ><small>The important things in common</small></span
+          >
+        </button>
+      </div>
+      <div id="param-table" class="param-table"></div>
+      <div class="dialog-footer">
+        <span id="ignored-info"></span
+        ><button id="show-raw" class="text-button">
+          Inspect raw configuration
+        </button>
+      </div>
+      <pre id="raw-config" class="raw-config" hidden></pre>
+    </dialog>
+    <dialog
+      id="point-dialog"
+      class="point-dialog"
+      aria-labelledby="point-title"
+    >
+      <div class="dialog-header">
+        <div>
+          <div class="eyebrow">DATA POINT</div>
+          <h2 id="point-title">Measurement details</h2>
+        </div>
+        <button
+          class="icon-button close-dialog"
+          aria-label="Close measurement details"
+        >
+          ×
+        </button>
+      </div>
+      <div id="point-content"></div>
+    </dialog>
+    <dialog id="save-dialog" class="save-dialog" aria-labelledby="save-title">
+      <form id="save-form">
+        <div class="dialog-header">
+          <h2 id="save-title">Save this comparison</h2>
+          <button
+            type="button"
+            class="icon-button close-dialog"
+            aria-label="Close save dialog"
+          >
+            ×
+          </button>
+        </div>
+        <label class="field"
+          >Name<input
+            id="save-name"
+            required
+            maxlength="100"
+            placeholder="e.g. Horizon × inference step size"
+        /></label>
+        <p class="hint">
+          Saves the selected runs and view in this browser. Export HTML to
+          preserve a complete data snapshot.
+        </p>
+        <button type="submit" class="button primary full">
+          Save comparison
+        </button>
+      </form>
+    </dialog>
+    <div id="busy" class="busy" hidden role="status" aria-live="polite">
+      <span class="spinner"></span><span id="busy-message">Loading…</span>
+    </div>
+    <datalist id="metric-options"></datalist>
+    <script src="/plotly.min.js"></script>
+    <script src="/data.js"></script>
+    <script src="/app.js"></script>
+  </body>
+</html>

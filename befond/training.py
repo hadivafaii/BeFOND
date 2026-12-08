@@ -21,14 +21,14 @@ from .horizon import horizon_probabilities
 from .inference import bernoulli_kl
 from .learning import project_prior_mean, update_prior_
 from .distributed import (barrier, cleanup_distributed, init_distributed,
-                          infer_distributed, is_main_process, partition_batch,
+                          infer_distributed, is_distributed, is_main_process, partition_batch,
                           update_parameters_distributed_, weighted_mean)
 from .model import BeFOND, ModelConfig
 from .schedules import LRSchedule
 
 
 @torch.no_grad()
-def regularize_decoder_(model, cfg, step, step_size):
+def regularize_decoder_(model, cfg, step, step_size, gauge=1.0):
     """Integrate the original radial norm penalty after the NGD update."""
     if cfg.decoder_norm_method == "none":
         return
@@ -39,6 +39,7 @@ def regularize_decoder_(model, cfg, step, step_size):
         lower, upper = target if isinstance(target, (list, tuple)) else (target, target)
         factor = safe.clamp(lower, upper) / safe
     else:
+        target *= gauge
         anneal_steps = math.ceil(cfg.train_steps * cfg.decoder_norm_lamb_anneal_portion)
         fraction = min(step / max(anneal_steps - 1, 1), 1) if anneal_steps else 1
         strength = cfg.decoder_norm_lamb_start + fraction * (
@@ -54,7 +55,7 @@ def regularize_decoder_(model, cfg, step, step_size):
 
 
 @torch.no_grad()
-def prior_target(model, source, cfg, step):
+def prior_target(model, source, cfg, step, *, fast=None):
     """Infer the baseline-prior target; reject unchecked or unstable rollouts."""
     auto = cfg.ngd_prior_t_outer == "auto"
     maximum = cfg.ngd_prior_t_outer_max if auto else int(cfg.ngd_prior_t_outer)
@@ -69,15 +70,22 @@ def prior_target(model, source, cfg, step):
         x = source.sample(cfg.ngd_prior_batch_size or cfg.batch_size,
                           event * cfg.ngd_prior_n_batches + index, stream="prior")
         logits = model.initial_logits(len(x))
-        drive, diagonal = model.inference_terms(x)
+        if fast is None:
+            drive, diagonal = model.inference_terms(x)
+        else:
+            frames = fast.frames(x, cfg.kl_beta)
         window, passing = deque(maxlen=window_size), 0
         for depth in range(1, maximum + 1):
             previous = logits
-            result = model.inference_step(x, previous, beta=cfg.kl_beta,
-                                           drive=drive, gram_diagonal=diagonal)
-            logits = result.logits
+            if fast is None:
+                result = model.inference_step(x, previous, beta=cfg.kl_beta,
+                                              drive=drive, gram_diagonal=diagonal)
+                logits = result.logits
+            else:
+                logits, _, _ = next(frames)
             if auto and depth > window_size:
-                movement = bernoulli_kl(logits, previous).sum(-1).mean().item()
+                movement = (bernoulli_kl(logits, previous).sum(-1).mean() if fast is None
+                            else fast.movement(logits, previous)).item()
                 window.append(movement)
                 if len(window) == window_size:
                     passing = passing + 1 if sum(window) / window_size <= threshold else 0
@@ -90,7 +98,7 @@ def prior_target(model, source, cfg, step):
             rejected |= any(not math.isfinite(value) or
                             value / model.config.num_latents >= cfg.ngd_prior_kl_reject_threshold
                             for value in (final, average))
-        current = result.mean.sum(0)
+        current = (result.mean if fast is None else logits.sigmoid()).sum(0)
         rate_sum = current if rate_sum is None else rate_sum + current
         count += len(x)
         depths.append(depth)
@@ -154,10 +162,12 @@ def train(config, output_dir, device="cpu", resume=None, *, source=None):
     state = {}
     if resume is not None:
         model, state = load_checkpoint(resume, device)
+        # Fill newly introduced options with their defaults on older checkpoints.
+        saved_config = resolve_config(state["config"])
         for section in ("model", "train", "data"):
-            expected, actual = dict(json_ready(config[section])), dict(state["config"][section])
+            expected, actual = dict(json_ready(config[section])), dict(json_ready(saved_config[section]))
             if section == "train":
-                for key in ("stop_after_updates", "eval_freq", "chkpt_freq", "log_freq"):
+                for key in ("stop_after_updates", "eval_freq", "chkpt_freq", "log_freq", "keep_step_checkpoints"):
                     expected.pop(key, None)
                     actual.pop(key, None)
             if expected != actual:
@@ -166,6 +176,18 @@ def train(config, output_dir, device="cpu", resume=None, *, source=None):
         torch.set_rng_state(state["torch_rng_state"])
         if device.type == "cuda" and "cuda_rng_state" in state:
             torch.cuda.set_rng_state(state["cuda_rng_state"], device)
+    fast = None
+    if cfg.ngd_backend == "fast":
+        if is_distributed():
+            raise ValueError("Fast NGD requires single-device training")
+        from .fast import FastNGD
+        fast = FastNGD(model, cfg)
+    control = None
+    if cfg.l0_target is not None:
+        if cfg.l0_target >= model.config.num_latents or is_distributed():
+            raise ValueError("L0 control requires one device and a target below num_latents")
+        from .l0_control import L0Controller
+        control = L0Controller(cfg, config.get("evaluation", {}), model, fast, state.get("l0_control"), start)
     if source is None:
         from .data import make_source
         source = make_source(config, device=device)
@@ -175,6 +197,16 @@ def train(config, output_dir, device="cpu", resume=None, *, source=None):
     output_dir.mkdir(parents=True, exist_ok=True)
     if not resume and (output_dir / "checkpoint.pt").exists():
         raise FileExistsError("Output contains a checkpoint; use --resume or a new output directory")
+    if cfg.keep_step_checkpoints and any(
+            int(file.stem.split("-")[-1]) > start for file in
+            (output_dir / "checkpoints").glob("checkpoint-[0-9]*.pt")):
+        raise FileExistsError("Output contains later step checkpoints; resume into a new output directory")
+
+    def checkpoint(step, *, retain=True):
+        save_checkpoint(model, output_dir / "checkpoint.pt", config=config, step=step,
+                        source_state=source.state_dict() if hasattr(source, "state_dict") else None,
+                        l0_control=control.state if control else None,
+                        keep_step_checkpoint=cfg.keep_step_checkpoints and retain)
     if main_process:
         write_config(output_dir / "config.json", config)
     probabilities = horizon_probabilities(model.config.t_outer, cfg.horizon_dist)
@@ -193,60 +225,82 @@ def train(config, output_dir, device="cpu", resume=None, *, source=None):
     completed = start
     try:
         with ((output_dir / "metrics.jsonl").open("a") if main_process else nullcontext()) as log:
+            if (start == cfg.train_steps and control and cfg.l0_calibration_n_samples
+                    and control.state["calibration"] is None):
+                # A prior attempt completed the NGD updates and stopped during calibration.
+                metrics = {"step": start, **control.finish(source)}
+                log.write(json.dumps(metrics) + "\n")
+                if run is not None:
+                    run.log(metrics, step=start)
             for step in range(start, stop):
                 x = partition_batch(source.sample(cfg.batch_size, step, stream="train"))
                 rng = np.random.default_rng([model.config.seed, step])
                 depth = int(rng.choice(model.config.t_outer, p=probabilities)) + 1
                 rate = schedule(step)
-                result = infer_distributed(model, x, steps=depth, beta=cfg.kl_beta)
-                losses = model.loss(x, result, cfg.kl_beta)
-                averages = weighted_mean(torch.stack([value.mean() for value in losses.values()]), len(x))
-                metrics = dict(zip(losses, averages.tolist()))
+                control_metrics = control.advance(step, x, rate) if control else {}
+                report = bool(control_metrics or (step + 1) % cfg.log_freq == 0 or step + 1 == stop)
+                result = (infer_distributed(model, x, steps=depth, beta=cfg.kl_beta)
+                          if fast is None else fast.infer(x, steps=depth, beta=cfg.kl_beta))
+                metrics = {}
+                if fast is None or report:
+                    losses = model.loss(x, result, cfg.kl_beta)
+                    averages = weighted_mean(torch.stack([value.mean() for value in losses.values()]), len(x))
+                    metrics = dict(zip(losses, averages.tolist()))
                 frozen = (cfg.ngd_freeze_variance_after is not None and
                           step >= cfg.ngd_freeze_variance_after and
                           (cfg.ngd_freeze_variance_scope == "all" or depth > 1))
-                update = update_parameters_distributed_(
-                    model, x, result, rate, beta=cfg.kl_beta,
-                    variance_rate=0.0 if frozen else rate * cfg.ngd_lr_sigma_mult,
-                    bias_rate=rate * cfg.ngd_lr_bias_mult, delta_t=cfg.ngd_delta_t,
-                    decoder_metric=cfg.ngd_decoder_metric, decoder_solver=cfg.ngd_decoder_solver,
-                    fisher_damping=cfg.ngd_fisher_damping,
-                    chebyshev_degree=cfg.ngd_chebyshev_degree,
-                    phi1_auto_taylor_max_applications=cfg.ngd_phi1_auto_taylor_max_applications,
-                    phi1_auto_chebyshev_tolerance=cfg.ngd_phi1_auto_chebyshev_tolerance,
-                    phi1_auto_chebyshev_max_degree=cfg.ngd_phi1_auto_chebyshev_max_degree)
-                regularize_decoder_(model, cfg, step, rate * cfg.ngd_delta_t)
+                variance_rate = 0.0 if frozen else rate * cfg.ngd_lr_sigma_mult
+                bias_rate = rate * cfg.ngd_lr_bias_mult
+                if fast is None:
+                    update = update_parameters_distributed_(
+                        model, x, result, rate, beta=cfg.kl_beta, variance_rate=variance_rate,
+                        bias_rate=bias_rate, delta_t=cfg.ngd_delta_t,
+                        decoder_metric=cfg.ngd_decoder_metric, decoder_solver=cfg.ngd_decoder_solver,
+                        fisher_damping=cfg.ngd_fisher_damping, chebyshev_degree=cfg.ngd_chebyshev_degree,
+                        phi1_auto_taylor_max_applications=cfg.ngd_phi1_auto_taylor_max_applications,
+                        phi1_auto_chebyshev_tolerance=cfg.ngd_phi1_auto_chebyshev_tolerance,
+                        phi1_auto_chebyshev_max_degree=cfg.ngd_phi1_auto_chebyshev_max_degree)
+                else:
+                    update = fast.update(x, result, rate, variance_rate=variance_rate,
+                                         bias_rate=bias_rate, report=report)
+                del result  # Release the training posterior before the independent prior rollouts.
+                regularize_decoder_(model, cfg, step, rate * cfg.ngd_delta_t,
+                                    gauge=control.state["gauge"] if control else 1.0)
                 if (model.config.fit_prior and rate * cfg.ngd_lr_prior_mult > 0 and
                         cfg.kl_beta > 0 and (step + 1) % cfg.ngd_prior_update_every == 0):
-                    target, prior_stats = prior_target(model, source, cfg, step)
+                    target, prior_stats = prior_target(model, source, cfg, step, fast=fast)
                     if not prior_stats["prior_rejected"]:
                         prior_stats.update(update_prior_(model, target,
                             rate * cfg.ngd_lr_prior_mult, cfg.kl_beta, cfg.ngd_delta_t,
                             budget=cfg.r0_budget, floor=cfg.r0_floor))
                     metrics.update(prior_stats)
                 completed = step + 1
+                if control and completed == cfg.train_steps and cfg.l0_calibration_n_samples:
+                    # Persist the final optimizer state before a potentially long search.
+                    # Only the calibrated weights become the retained final checkpoint.
+                    checkpoint(completed, retain=False)
+                    control_metrics.update(control.finish(source))
+                metrics.update(control_metrics)
                 metrics.update(step=completed, lr=rate, inference_steps=depth)
                 metrics.update({key: float(value) for key, value in update.items()
                                 if isinstance(value, (int, float)) or torch.is_tensor(value) and value.numel() == 1})
                 if main_process and cfg.eval_freq and completed % cfg.eval_freq == 0:
                     metrics.update(evaluate(model, source, cfg, config.get("evaluation", {})))
-                if main_process and (completed % cfg.log_freq == 0 or completed == stop):
+                if main_process and report:
                     log.write(json.dumps(metrics) + "\n")
                     log.flush()
                     print(f"step={completed} free_energy={metrics['free_energy']:.5g} lr={rate:.4g}", flush=True)
                     if run is not None:
                         run.log(metrics, step=completed)
-                if main_process and cfg.chkpt_freq and completed % cfg.chkpt_freq == 0:
-                    save_checkpoint(model, output_dir / "checkpoint.pt", config=config,
-                        step=completed, source_state=source.state_dict() if hasattr(source, "state_dict") else None)
+                if main_process and cfg.chkpt_freq and completed % cfg.chkpt_freq == 0 and completed < stop:
+                    checkpoint(completed)
                 barrier()
         if main_process:
             if completed == cfg.train_steps and cfg.eval_final_n_samples is not None:
                 final_metrics = evaluate(model, source, cfg, config.get("evaluation", {}),
                                          sample_count=cfg.eval_final_n_samples)
                 write_config(output_dir / "final_metrics.json", final_metrics)
-            save_checkpoint(model, output_dir / "checkpoint.pt", config=config, step=completed,
-                            source_state=source.state_dict() if hasattr(source, "state_dict") else None)
+            checkpoint(completed)
             normalization = None
             if hasattr(source, "normalizer"):
                 normalization = output_dir / "normalization.pt"

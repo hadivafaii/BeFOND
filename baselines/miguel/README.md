@@ -1,4 +1,4 @@
-# Miguel's mean-field baseline
+# Miguel's mean-field and GAMP baselines
 
 The mean-field model has independent Bernoulli latents, a linear Gaussian decoder,
 learned diagonal observation variance, bias, and prior probabilities. Inference
@@ -17,6 +17,7 @@ checkpoints. The pinned full-experiment environments are described below.
 
 - [`mf.py`](mf.py): parallel damped mean-field inference, an Adam dictionary
   update on the fixed-posterior ELBO, followed by sequential moment updates.
+- [`gamp.py`](gamp.py) implements damped diagonal sum-product GAMP, including the covariance correction in the dictionary score. It accepts the same training and evaluation commands as mean field.
 - [`config.py`](config.py): every default and selected benchmark recipe.
 - [`shared.py`](shared.py): data streams, training, checkpointing, and evaluation.
 
@@ -65,9 +66,13 @@ only observations to training. Ground-truth features are used only for scoring.
 
 ## Explicit presets
 
+Use `python -m baselines.miguel.gamp config --width 16384 --seed 0 --output gamp.json` for the raw Gemma recipe. The [raw Gemma and synthetic comparisons](results.md), [500M-token results](results_500m.json) and [whitened mean-field results](results_whitened_50m.json) include per-seed measurements.
+
 | Dataset | Method | Width | Dictionary LR | Moment LR | Damping |
 | --- | --- | --- | --- | --- | --- |
 | Gemma raw, 50M | MF | 16K / 65K | 0.0003 | 0.01 | first 1, then 0.2 |
+| Gemma raw, 50M | GAMP | 16K / 65K | 0.001 / 0.003 | 0.001 / 0.003 | 0.5 |
+| Synthetic, 200M | GAMP | 16K | 0.03 | 0.03 | 0.5 |
 | Synthetic, 200M | MF | 16K | 0.001 | 0.003 | first 1, then 0.2 |
 
 All use 20 inference iterations and cosine LR decay to 10% of the peak.

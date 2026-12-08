@@ -22,3 +22,10 @@ It verifies normalization loading, decoder coordinates, input scaling, and decod
 [`feature_cache.py`](feature_cache.py) bounds temporary feature storage; [`protocol.py`](protocol.py) supplies shared seeds and result metadata. The adapter freezes BeFOND while retaining decoder gradients needed by RAVEL's masks.
 
 User-facing commands live under [`experiments/synthetic`](../../experiments/synthetic/README.md) and [`experiments/gemma`](../../experiments/gemma/README.md). Their `evaluate --help` commands work with the base installation. Actual synthetic evaluation needs the optional `synthetic` environment; SAE Probes/RAVEL need the separate optional `gemma` environment, checkpoint, and benchmark data described there.
+
+The full Gemma evaluator includes [conventional reconstruction and activity](diagnostics.py),
+[core metrics](core.py), [original sparse probes](sparse_probe.py), and
+[feature absorption, SCR and TPP](benchmarks.py). [Matched-L0 readouts](readout.py)
+fit a cutoff on held-out natural parameters. [Dictionary consistency](consistency.py)
+compares raw and whitened directions across widths and seeds. Commands and data
+budgets are in the [Gemma reproduction guide](../../experiments/gemma/README.md#reference-cohort).

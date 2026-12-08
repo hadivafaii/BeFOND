@@ -11,13 +11,10 @@ Each experiment JSON groups its main settings into four parts:
 - `data`: benchmark identity, preparation paths, preprocessing, and training stream.
 - `evaluation`: held-out sample counts, inference depth, and readout.
 
-All runnable BeFOND configurations use `model.inference_integrator:
-"etd1_guarded"`, including every Gemma width and seed. The Gemma configurations
-are based on the selected paper models, with this updated integrator default.
-Synthetic and superposition base files remain development presets; they are
-not substitutes for the selected paper recipes. All synthetic inputs default
-to unwhitened. See the [algorithm guide](../docs/algorithm.md#inference) for
-guarded ETD1, the original `etd1`, and `euler`.
+The development presets use guarded ETD1. The Gemma width/seed configurations
+use the plain ETD1 integrator from the five-seed reference cohort. Synthetic
+and superposition base files are development presets and use unwhitened inputs.
+The [algorithm guide](../docs/algorithm.md#inference) explains the integrators.
 
 | Configuration | Input dimension | Dictionary width | Main updates | Preprocessing |
 | --- | ---: | ---: | ---: | --- |
@@ -25,13 +22,11 @@ guarded ETD1, the original `etd1`, and `euler`.
 | [`gemma.json`](gemma.json) | 2,304 | 16,384 | 12,207 | Whitening fitted on 500M tokens |
 | [`superposition.json`](superposition.json) | 768 | 4,096 | 8,000 of a 100,000-step schedule | None |
 
-`gemma-{16,64,128,512}k-seed{0,1,2}.json` provides runnable recipes for all twelve
-selected BeFOND models (widths 16,384, 65,536, 131,072, and 524,288).
-`gemma.json` is the 16,384-latent seed-0 recipe. Final evaluation uses 10 steps;
-training validation retains its recorded 100 steps. The 524,288-latent runs have
-seed-specific settings, including a different evaluation reference retention
-for seed 0. See the [paper model index](../experiments/gemma/PAPER_MODELS.md)
-for exact configuration paths, baseline settings, and source run identities.
+`gemma-{16,64,128,512}k-seed{0,1,2,3,4}.json` gives the 20 reference
+recipes. Training validation uses 100 steps and final evaluation uses 10. The
+reference fits retain checkpoints every 1,000 updates and at update 12,207.
+The [paper model index](../experiments/gemma/PAPER_MODELS.md) identifies each
+released fit by its archive path and final weight hash.
 
 The selected synthetic seed-0 parameters are in
 [`synthetic-paper-seed0.json`](synthetic-paper-seed0.json) (seven full-width
@@ -72,6 +67,5 @@ Selected Gemma recipes explicitly record 12,207 updates.
 
 Training overrides use `--set section.key=JSON`. For example, `--set model.num_latents=65536` changes dictionary width. Changing width alone does not retune the initialization, norm target, sparsity budget, or other settings. Keep every chosen setting with the resulting checkpoint.
 
-To use the original unguarded ETD1 update from the recorded paper runs, pass
-`--set model.inference_integrator='"etd1"'`. Existing checkpoints retain their
-saved integrator; the new default applies to new models and runnable recipes.
+The development recipes accept `--set model.inference_integrator='"etd1"'` to
+select plain ETD1. Saved checkpoints retain their recorded integrator.

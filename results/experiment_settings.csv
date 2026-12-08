@@ -1,0 +1,149 @@
+experiment,run_id,parameter,value,source_artifact,row
+datasets,,Generator,\texttt{decoderesearch/synth-sae-bench-16k-v1}; seed 42; FP32,former-datasets-table,10
+datasets,,Revision,\texttt{b2efd8b919ae46d6d487c73d46db5ee52813621d},former-datasets-table,11
+datasets,,Feature frequency,"Zipf exponent 0.5; probability range $[0.0005,0.4]$",former-datasets-table,12
+datasets,,Hierarchy,128 roots; branching 4; depth 3; mutual exclusion 1.0 from depth 0; probability compensation enabled,former-datasets-table,13
+datasets,,Feature amplitudes,"Means linear from 5 to 4; standard deviations folded-normal $(0.5,0.5)$; parent scaling off; bias parameter 0.5",former-datasets-table,14
+datasets,,Dictionary construction,"Correlation rank 25, scale 0.1; orthogonalization 100 steps, LR 0.0003, chunk 1,024",former-datasets-table,15
+datasets,,Full-width test,$10^6$ samples; seed 49100 (MF: 2026091502),former-datasets-table,16
+datasets,,Rare-feature reference,$5\times10^5$ samples; seed 315031; least frequent quartile,former-datasets-table,17
+datasets,,Geometry validation,"32,768 samples; seed 813011; 100 inference steps",former-datasets-table,18
+datasets,,Model / site,\texttt{google/gemma-2-2b}; \texttt{blocks.12.hook\_resid\_post},former-datasets-table,21
+datasets,,Model revision,\texttt{c5ebcd40d208330abc697524c919956e692655cf},former-datasets-table,22
+datasets,,Corpus / revision,"\texttt{monology/pile-uncopyrighted}, train;",former-datasets-table,23
+datasets,,,\texttt{3be90335b66f24456a5d6659d9c8d208c0357119},former-datasets-table,24
+datasets,,Token allocation,"65,536 validation; 65,536 calibration; up to 500M training; disjoint document ranges",former-datasets-table,25
+datasets,,Extraction,"Context 1,024; batch 4; BF16 model/activations; no weight processing or document packing",former-datasets-table,26
+datasets,,Storage / shuffling,"1,048,576 rows/shard; training shuffle buffer 16,384",former-datasets-table,27
+datasets,,Preprocessing,Raw and whitened cohorts reported separately,former-datasets-table,28
+synthetic-training,archived-0.8932-run,Run / batch / updates,"\texttt{6is6pzny}; 2,048; 100,000",former-synthetic-training-table,9
+synthetic-training,archived-0.8932-run,Decoder / prior samples,204.8M / 20.48M,former-synthetic-training-table,10
+synthetic-training,archived-0.8932-run,Inference,"Bernoulli; ETD1, $h=\infty$; one inner step; uniform training depth 1--10; test depth 200",former-synthetic-training-table,11
+synthetic-training,archived-0.8932-run,$\beta$ / learning rate,"1.4; linear $0.016\to10^{-5}$, no warmup",former-synthetic-training-table,12
+synthetic-training,archived-0.8932-run,Decoder learning,"Prior Fisher, current moments, no damping; $\Delta t=1$",former-synthetic-training-table,13
+synthetic-training,archived-0.8932-run,Initialization,Gaussian scale 0.1443375673; prior logits $-4.7538364662$,former-synthetic-training-table,14
+synthetic-training,archived-0.8932-run,Decoder constraint,Soft norm target 3.5; coefficient 100,former-synthetic-training-table,15
+synthetic-training,archived-0.8932-run,Prior constraint,Mean probability cap $3\times10^{-4}$; floor $10^{-5}$,former-synthetic-training-table,16
+synthetic-training,archived-0.8932-run,Prior update,"Every 10 batches; separate batch 2,048; adaptive depth $\le200$; KL threshold 0.01; rejection threshold 1; window 10",former-synthetic-training-table,17
+synthetic-training,archived-0.8932-run,Variance / bias,Frozen,former-synthetic-training-table,18
+synthetic-training,archived-0.8932-run,Matrix-function solver,"Taylor limit 32 applications; Chebyshev tolerance $10^{-5}$, maximum degree 2,048",former-synthetic-training-table,19
+synthetic-training,,BatchTopK / JumpReLU / Matryoshka,"Target $L_0=35/45/20$; batch 1,024; LR $3\times10^{-4}$; 200M decoder examples; native auxiliary losses",former-synthetic-training-table,23
+synthetic-training,,MP / ReLU-L1,"Target $L_0=35$; 200,000,512 decoder examples plus 19M monitoring examples",former-synthetic-training-table,24
+synthetic-training,,MF,20 test inference steps; remaining training settings \textbf{TODO},former-synthetic-training-table,25
+synthetic-training,,Training streams,FOND seed 1; plain amortized baselines 100101; native MP/ReLU-L1 \textbf{TODO},former-synthetic-training-table,26
+geometry-settings,,N/E,"1.125 | 2.5 | 0.001 | 0.1 | ETD1, $h=\infty$",former-geometry-settings-table,9
+geometry-settings,,E/E,"0.8 | 3.5 | 0.01 | 0.1 | Euler, $h=128$",former-geometry-settings-table,10
+geometry-settings,,N/N,"1.125 | 3.5 | 0.0002 | 0.006 | ETD1, $h=\infty$",former-geometry-settings-table,11
+superposition-settings,,"1,536","0.003 | 0.5 | 2 | 302,539,776 | 604,160",former-superposition-settings-table,9
+superposition-settings,,"1,024","0.001 | 0.5 | 2 | 237,206,528 | 474,112",former-superposition-settings-table,10
+superposition-settings,,768,"0.001 | 1 | 2 | 199,602,176 | 398,336",former-superposition-settings-table,11
+superposition-settings,,512,"0.0003 | 0.5 | 4 | 156,498,944 | 312,320",former-superposition-settings-table,12
+superposition-settings,,384,"0.0003 | 1 | 2 | 131,688,448 | 263,168",former-superposition-settings-table,13
+superposition-settings,,256,"0.0003 | 1.5 | 2 | 103,250,944 | 205,824",former-superposition-settings-table,14
+gemma-training,,FOND,"Widths 16,384--524,288; FP32 inference/parameters; selected-model recipes \textbf{TODO}",former-gemma-training-table,9
+gemma-training,,MF20,"Batch 2,048; 20 inference steps; norm cap 4; dictionary LR 0.0003; other-parameter LR 0.01; damping 1 then 0.2",former-gemma-training-table,10
+gemma-training,,BatchTopK / Matryoshka,"50M-token sparsity sweep; widths 16,384 and 65,536; complete recipes \textbf{TODO}",former-gemma-training-table,12
+gemma-training,,Gemma Scope,"Released checkpoints; widths 16,384--1,048,576; release identities and training budgets \textbf{TODO}",former-gemma-training-table,13
+evaluation,,Sparse probing,"113 tasks; final non-padding token; context 1,024; 1/2/5 selected features; L1 logistic regression; equal task averaging; seed 42",former-evaluation-table,9
+evaluation,,Probe selection,Rank absolute normalized class-mean difference; 10 inverse-penalty values from $10^5$ to $10^{-5}$; validation ROC-AUC; refit on training data,former-evaluation-table,10
+evaluation,,RAVEL,"Report cause, isolation, and their mean; completed modules only",former-evaluation-table,11
+evaluation,,Absorption,First-letter concepts; reference F1 $>0.6$; at least 20 eligible letters; per-letter averaging,former-evaluation-table,12
+evaluation,,Reconstruction / sparsity,"OpenWebText; context 128; 3,200 / 32,000 prompts",former-evaluation-table,13
+evaluation,,SCR / TPP,Add reconstruction error back during feature interventions; selected-model protocols \textbf{TODO},former-evaluation-table,14
+horizon-sampling,,K1: fixed horizon 1,$\{1\}$ | 1 | 1 | 1,former-horizon-sampling-table,9
+horizon-sampling,,Exponential: \texttt{exp-5.5},"$1,\ldots,50$ | 5.5 | 0.181753 | 15",former-horizon-sampling-table,10
+horizon-sampling,,Uniform: full-width run,"$1,\ldots,10$ | 5.5 | 0.1 | 10",former-horizon-sampling-table,11
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,lr,0.02,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,lr_min,0.00001,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,kl_beta,1.6,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,batch_size,2048,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,train_steps,88779,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,t_inner,1,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,t_outer,10,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,inference_h,Infinity,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,ngd_delta_t,1,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,scheduler_type,lin,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,warmup_portion,0,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,sample_t_outer,true,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,ngd_decoder_metric,prior,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,ngd_moment_mode,current,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,ngd_fisher_damping,0,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,init_scale,0.14433756729740646,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,prior_init_lower,-4.753836466196884,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,prior_init_upper,-4.753836466196884,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,decoder_norm_method,soft,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,decoder_norm_target,3.5,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,decoder_norm_lamb_start,100,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,decoder_norm_lamb_end,100,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,ngd_r0_budget,0.0003,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,ngd_r0_floor,0.00001,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,ngd_prior_update_every,10,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,ngd_prior_n_batches,1,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,ngd_prior_t_outer_max,200,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,ngd_prior_kl_threshold,0.01,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,ngd_prior_kl_reject_threshold,1,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,ngd_prior_kl_window,10,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,fit_dec_bias,false,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,fit_dec_var,false,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,ngd_phi1_auto_taylor_max_applications,32,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,ngd_phi1_auto_chebyshev_tolerance,0.00001,run-configuration,
+full-width-selected,synth16k-refine-lr0.02-b1.6-n3.5-final,ngd_phi1_auto_chebyshev_max_degree,2048,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,lr,0.02,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,lr_min,0.00001,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,kl_beta,1.6,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,batch_size,2048,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,train_steps,88779,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,t_inner,1,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,t_outer,10,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,inference_h,Infinity,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,ngd_delta_t,1,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,scheduler_type,lin,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,warmup_portion,0,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,sample_t_outer,true,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,ngd_decoder_metric,prior,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,ngd_moment_mode,current,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,ngd_fisher_damping,0,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,init_scale,0.14433756729740646,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,prior_init_lower,-4.753836466196884,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,prior_init_upper,-4.753836466196884,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,decoder_norm_method,soft,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,decoder_norm_target,3.5,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,decoder_norm_lamb_start,100,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,decoder_norm_lamb_end,100,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,ngd_r0_budget,0.0003,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,ngd_r0_floor,0.00001,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,ngd_prior_update_every,10,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,ngd_prior_n_batches,1,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,ngd_prior_t_outer_max,200,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,ngd_prior_kl_threshold,0.01,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,ngd_prior_kl_reject_threshold,1,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,ngd_prior_kl_window,10,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,fit_dec_bias,false,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,fit_dec_var,false,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,ngd_phi1_auto_taylor_max_applications,32,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,ngd_phi1_auto_chebyshev_tolerance,0.00001,run-configuration,
+full-width-selected,synth16k-best-lr0.02-b1.6-n3.5-continuous-200m,ngd_phi1_auto_chebyshev_max_degree,2048,run-configuration,
+modified-baselines,seven-curves-grid-btk_minfire_decay_k45_s0,recipe,"{""arch"": ""btk"", ""autocast"": true, ""lr_decay"": 0.2, ""aux_coef"": 1.0, ""dead_window"": 1000, ""mat_widths"": [128, 512, 2048], ""mat_aux"": true, ""gate"": ""minfire"", ""gate_until"": 0.9, ""floor_frac"": 1.0, ""min_fires"": 1, ""minfire_every"": ""auto"", ""resample_every"": 0, ""resample_until"": 0.8, ""bw"": 1.0, ""bw_end"": null, ""bw_until"": 0.8, ""ste"": false, ""penalty"": ""step"", ""preact"": null, ""init_threshold"": 1.0, ""calibrate_threshold"": false, ""tuner_gain"": 0.0003, ""l0_coef"": 1.0, ""revive"": false, ""name"": ""btk_minfire_decay""}",run-configuration,
+modified-baselines,seven-curves-grid-btk_minfire_decay_k45_s0,k,45,run-configuration,
+modified-baselines,seven-curves-grid-btk_minfire_decay_k45_s0,seed,0,run-configuration,
+modified-baselines,seven-curves-grid-btk_minfire_decay_k45_s0,samples,200000000,run-configuration,
+modified-baselines,seven-curves-grid-btk_minfire_decay_k45_s0,batch,1024,run-configuration,
+modified-baselines,seven-curves-grid-btk_minfire_decay_k45_s0,lr,0.0003,run-configuration,
+modified-baselines,seven-curves-grid-btk_minfire_decay_k45_s0,width,16384,run-configuration,
+modified-baselines,seven-curves-grid-btk_minfire_decay_k45_s0,scale_children_by_parent,false,run-configuration,
+modified-baselines,seven-curves-grid-jr_ste_c01_resample_decay_k40_s0,recipe,"{""arch"": ""jr"", ""autocast"": true, ""lr_decay"": 0.2, ""aux_coef"": 1.0, ""dead_window"": 1000, ""mat_widths"": [128, 512, 2048], ""mat_aux"": true, ""gate"": ""plain"", ""gate_until"": 0.0, ""floor_frac"": 1.0, ""min_fires"": 1, ""minfire_every"": ""auto"", ""resample_every"": 2500, ""resample_until"": 0.8, ""bw"": 1.0, ""bw_end"": null, ""bw_until"": 0.8, ""ste"": true, ""penalty"": ""step"", ""preact"": null, ""init_threshold"": 1.0, ""calibrate_threshold"": false, ""tuner_gain"": 0.0003, ""l0_coef"": 0.1, ""revive"": false, ""name"": ""jr_ste_c01_resample_decay""}",run-configuration,
+modified-baselines,seven-curves-grid-jr_ste_c01_resample_decay_k40_s0,k,40,run-configuration,
+modified-baselines,seven-curves-grid-jr_ste_c01_resample_decay_k40_s0,seed,0,run-configuration,
+modified-baselines,seven-curves-grid-jr_ste_c01_resample_decay_k40_s0,samples,200000000,run-configuration,
+modified-baselines,seven-curves-grid-jr_ste_c01_resample_decay_k40_s0,batch,1024,run-configuration,
+modified-baselines,seven-curves-grid-jr_ste_c01_resample_decay_k40_s0,lr,0.0003,run-configuration,
+modified-baselines,seven-curves-grid-jr_ste_c01_resample_decay_k40_s0,width,16384,run-configuration,
+modified-baselines,seven-curves-grid-jr_ste_c01_resample_decay_k40_s0,scale_children_by_parent,false,run-configuration,
+modified-baselines,seven-curves-r3-mat_resample_win100_decay_k35_s0,recipe,"{""arch"": ""mat"", ""autocast"": true, ""lr_decay"": 0.2, ""aux_coef"": 1.0, ""dead_window"": 100, ""mat_widths"": [128, 512, 2048], ""mat_aux"": true, ""gate"": ""plain"", ""gate_until"": 0.0, ""floor_frac"": 1.0, ""min_fires"": 1, ""minfire_every"": ""auto"", ""resample_every"": 2500, ""resample_until"": 0.8, ""bw"": 1.0, ""bw_end"": null, ""bw_until"": 0.8, ""ste"": false, ""penalty"": ""step"", ""preact"": null, ""init_threshold"": 1.0, ""calibrate_threshold"": false, ""tuner_gain"": 0.0003, ""l0_coef"": 1.0, ""revive"": false, ""name"": ""mat_resample_win100_decay""}",run-configuration,
+modified-baselines,seven-curves-r3-mat_resample_win100_decay_k35_s0,k,35,run-configuration,
+modified-baselines,seven-curves-r3-mat_resample_win100_decay_k35_s0,seed,0,run-configuration,
+modified-baselines,seven-curves-r3-mat_resample_win100_decay_k35_s0,samples,200000000,run-configuration,
+modified-baselines,seven-curves-r3-mat_resample_win100_decay_k35_s0,batch,1024,run-configuration,
+modified-baselines,seven-curves-r3-mat_resample_win100_decay_k35_s0,lr,0.0003,run-configuration,
+modified-baselines,seven-curves-r3-mat_resample_win100_decay_k35_s0,width,16384,run-configuration,
+modified-baselines,seven-curves-r3-mat_resample_win100_decay_k35_s0,scale_children_by_parent,false,run-configuration,

@@ -2,14 +2,14 @@
   "model": {
     "seed": 0,
     "init_scale": null,
-    "prior_init_lower": -5.0,
-    "prior_init_upper": -3.0,
+    "prior_init_lower": -5,
+    "prior_init_upper": -3,
     "fit_prior": true,
     "fit_dec_bias": true,
     "dec_bias_pixelwise": true,
     "fit_dec_var": true,
     "dec_var_pixelwise": true,
-    "inference_integrator": "etd1_guarded",
+    "inference_integrator": "etd1",
     "inference_h": 1.5,
     "inference_prior_mix": "logit",
     "inference_prior_retention": 0.999,
@@ -26,14 +26,14 @@
     "stop_after_updates": null,
     "warmup_portion": 0.05,
     "warm_restart": 0,
-    "warm_restart_peak_mult": 1.0,
+    "warm_restart_peak_mult": 1,
     "scheduler_type": "lin",
-    "kl_beta": 1.0,
+    "kl_beta": 1,
     "horizon_dist": "exp-16",
-    "ngd_delta_t": 1.0,
+    "ngd_delta_t": 1,
     "ngd_decoder_metric": "prior",
     "ngd_decoder_solver": "matrix_free_phi1_auto",
-    "ngd_fisher_damping": 0.0,
+    "ngd_fisher_damping": 0,
     "ngd_moment_mode": "current",
     "ngd_chebyshev_degree": 128,
     "ngd_phi1_auto_taylor_max_applications": 32,
@@ -41,7 +41,7 @@
     "ngd_phi1_auto_chebyshev_max_degree": 2048,
     "ngd_lr_bias_mult": 0.5,
     "ngd_lr_sigma_mult": 0.5,
-    "ngd_lr_prior_mult": 3.0,
+    "ngd_lr_prior_mult": 3,
     "ngd_freeze_variance_after": null,
     "ngd_freeze_variance_scope": "all",
     "ngd_prior_update_every": 10,
@@ -57,15 +57,16 @@
     "decoder_norm_method": "soft",
     "initial_decoder_norm": null,
     "decoder_norm_target": 0.75,
-    "decoder_norm_lamb_start": 1.0,
-    "decoder_norm_lamb_end": 1.0,
-    "decoder_norm_lamb_anneal_portion": 0.0,
+    "decoder_norm_lamb_start": 1,
+    "decoder_norm_lamb_end": 1,
+    "decoder_norm_lamb_anneal_portion": 0,
     "eval_freq": 1000,
     "eval_batch_size": 128,
     "eval_n_batches": 1,
     "eval_final_n_samples": null,
     "chkpt_freq": 1000,
-    "log_freq": 10
+    "log_freq": 10,
+    "keep_step_checkpoints": true
   },
   "data": {
     "kind": "gemma",
@@ -75,7 +76,9 @@
     "path": "data/gemma",
     "training_tokens": 50000000,
     "buffer_tokens": 16384,
-    "prepared_training_tokens": 500000000
+    "prepared_training_tokens": 500000000,
+    "prepared_manifest_sha256": "871cdf98ad43336e84679cd0db2be3901e523dfed0b0b06f03beedbda7887f14",
+    "whitening_manifest_sha256": "b2640d93bd0f344504aba49d2a14a2e5155af8e3c1978668c6dc8656468480c0"
   },
   "evaluation": {
     "steps": 10,
@@ -93,10 +96,10 @@
     "inference_h": 1.5,
     "inference_prior_retention": 0.999
   },
-  "description": "Selected paper Gemma BeFOND, width 131072, seed 0",
+  "description": "Five-seed Gemma reference cohort, width 131072, seed 0",
   "provenance": {
-    "training_run_id": "momzw36u",
-    "evaluation_run_id": "632ac275",
+    "training_run_id": "3ce67ab4",
+    "recipe_source_run_id": "momzw36u",
     "checkpoint_updates": 12207,
     "decoder_training_tokens": 49999872,
     "whitening": {
@@ -104,23 +107,6 @@
       "sample_count": 500000000,
       "content_sha256": "e6c34527f9ea6441d5c2ce440838bab21999d1056fe7331be4551ca7a4b53d1c",
       "manifest_sha256": "b2640d93bd0f344504aba49d2a14a2e5155af8e3c1978668c6dc8656468480c0"
-    },
-    "runtime": {
-      "packages": {
-        "numpy": "1.26.4",
-        "torch": "2.7.1",
-        "wandb": "0.30.0",
-        "datasets": "3.6.0",
-        "sae-lens": "6.28.0",
-        "sae-bench": "0.6.0",
-        "sae-probes": "0.4.0",
-        "scikit-learn": "1.9.0",
-        "transformers": "4.57.3",
-        "transformer-lens": "2.16.1"
-      },
-      "saebench_commit": "8042bb3828c6340da8d12062324e92b2077c571c",
-      "fond_source_sha256": "d7958b24c99ecfeffa1021206cf252e9cade3067e6677f40dcafff07566f1ea1",
-      "evaluation_source_sha256": "db74b11d208dc7da1ba30377a76d540f81f3e52a1ee181bc924f2dc1df109ddc"
     }
   }
 }

@@ -105,3 +105,55 @@ def test_portable_bundle_without_integrator_keeps_original_etd1(tmp_path):
     x = torch.tensor([[0.7, -0.8]])
     torch.testing.assert_close(restored.infer(x, steps=2).logits,
                                model.infer(x, steps=2).logits, rtol=0, atol=0)
+
+
+@pytest.mark.parametrize("taylor_budget", [0, 32])
+def test_fast_fp32_matches_reference_training(tmp_path, taylor_budget):
+    config = configuration()
+    config["model"].update(inference_integrator="etd1", inference_prior_retention=0.8)
+    config["train"].update(ngd_decoder_solver="matrix_free_phi1_auto",
+                           ngd_phi1_auto_taylor_max_applications=taylor_budget)
+    reference = train(config, tmp_path / "reference")
+    config["train"].update(ngd_backend="fast", ngd_fast_mm_dtype="fp32")
+    fast = train(config, tmp_path / "fast")
+    for name, value in reference.state_dict().items():
+        torch.testing.assert_close(fast.state_dict()[name], value, rtol=5e-5, atol=2e-6)
+
+
+def test_target_sparsity_and_step_checkpoints_survive_resume(tmp_path, monkeypatch):
+    from befond.l0_control import L0Controller
+
+    config = configuration()
+    config["train"].update(l0_target=2, decoder_norm_method="soft",
+                           l0_calibration_n_samples=21, keep_step_checkpoints=True)
+    uninterrupted = train(config, tmp_path / "full")
+    folder = tmp_path / "resume"
+    config["train"]["stop_after_updates"] = 3
+    train(config, folder)
+    mid = torch.load(folder / "checkpoints/checkpoint-00000002.pt", weights_only=True)
+    assert mid["l0_control"]["updates"] == 1
+    assert mid["l0_control"]["calibration"] is None
+    config["train"]["stop_after_updates"] = None
+    def interrupt(*args):
+        raise InterruptedError("preempted during final calibration")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(L0Controller, "finish", interrupt)
+        with pytest.raises(InterruptedError, match="final calibration"):
+            train(config, folder, resume=folder / "checkpoint.pt")
+    _, pending = load_checkpoint(folder / "checkpoint.pt")
+    assert pending["step"] == config["train"]["train_steps"]
+    assert pending["l0_control"]["calibration"] is None
+    assert not (folder / "checkpoints/checkpoint-00000006.pt").exists()
+    resumed = train(config, folder, resume=folder / "checkpoint.pt")
+    for name, tensor in uninterrupted.state_dict().items():
+        torch.testing.assert_close(tensor, resumed.state_dict()[name], atol=0, rtol=0)
+    _, state = load_checkpoint(folder / "checkpoints/checkpoint-00000006.pt")
+    control = state["l0_control"]
+    assert control["updates"] == 3
+    assert control["calibration"]["n_samples"] == 21
+    source = make_source(config)
+    active = sum((resumed.infer(source.sample(7, i, "validation"), steps=4).mean > 0.5).sum()
+                 for i in range(3))
+    assert control["calibration"]["l0"] == pytest.approx(active.item() / 21)
+    assert control["calibration"]["within_tol"] == (abs(active.item() / 42 - 1) <= 0.003)

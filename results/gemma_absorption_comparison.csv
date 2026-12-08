@@ -1,0 +1,56 @@
+method,width,absorption_percent,l0,l0_kind,target_l0,training_tokens,retained_letters,job_id,protocol,selected,archived
+BatchTopK,16384,1.9345576312744404,200.977294921875,export measured,200,49999872,24,david-white-16k-btk-l0200-absorption-seed42,historical full absorption,False,False
+BatchTopK,16384,0.36674041368576255,401.673583984375,export measured,400,49999872,19,david-white-16k-btk-l0400-absorption-seed42,historical full absorption,True,False
+BatchTopK,16384,0.682607296111904,601.857421875,export measured,600,49999872,11,david-white-16k-btk-l0600-absorption-seed42,historical full absorption,False,False
+BatchTopK,16384,1.029136139555694,803.442138671875,export measured,800,49999872,7,david-white-16k-btk-l0800-absorption-seed42,historical full absorption,False,False
+BatchTopK,16384,1.43261393118656,1207.9818115234375,export measured,1200,49999872,6,david-white-16k-btk-l01200-absorption-seed42,historical full absorption,False,False
+Matryoshka,16384,2.5349758642507187,200.600341796875,export measured,200,49999872,23,david-white-16k-mat-l0200-absorption-seed42,historical full absorption,False,False
+Matryoshka,16384,1.4368739962613408,401.76708984375,export measured,400,49999872,19,david-white-16k-mat-l0400-absorption-seed42,historical full absorption,False,False
+Matryoshka,16384,0.7919935667583721,602.8443603515625,export measured,600,49999872,9,david-white-16k-mat-l0600-absorption-seed42,historical full absorption,True,False
+Matryoshka,16384,1.675729201363217,804.6219482421875,export measured,800,49999872,9,david-white-16k-mat-l0800-absorption-seed42,historical full absorption,False,False
+Matryoshka,16384,1.9296244643540197,1205.079833984375,export measured,1200,49999872,17,david-white-16k-mat-l01200-absorption-seed42,historical full absorption,False,False
+BatchTopK,65536,1.869919596213935,200.1904296875,export measured,200,49999872,24,david-white-65k-btk-l0200-absorption-seed42,historical full absorption,False,False
+BatchTopK,65536,0.368826767818488,401.623779296875,export measured,400,49999872,19,david-white-65k-btk-l0400-absorption-seed42,historical full absorption,True,False
+BatchTopK,65536,0.5946342918180373,603.44482421875,export measured,600,49999872,17,david-white-65k-btk-l0600-absorption-seed42,historical full absorption,False,False
+BatchTopK,65536,2.382614672135171,803.7742919921875,export measured,800,49999872,15,david-white-65k-btk-l0800-absorption-seed42,historical full absorption,False,False
+BatchTopK,65536,1.5692539906846177,1206.7529296875,export measured,1200,49999872,9,david-white-65k-btk-l01200-absorption-seed42,historical full absorption,False,False
+Matryoshka,65536,1.6926426398673071,200.423583984375,export measured,200,49999872,22,david-white-65k-mat-l0200-absorption-seed42,historical full absorption,False,False
+Matryoshka,65536,0.501325585105291,401.648681640625,export measured,400,49999872,15,david-white-65k-mat-l0400-absorption-seed42,historical full absorption,True,False
+Matryoshka,65536,1.009172181916205,602.631591796875,export measured,600,49999872,14,david-white-65k-mat-l0600-absorption-seed42,historical full absorption,False,False
+Matryoshka,65536,2.458654276637711,804.437744140625,export measured,800,49999872,15,david-white-65k-mat-l0800-absorption-seed42,historical full absorption,False,False
+Matryoshka,65536,2.3807361888664516,1205.3155517578125,export measured,1200,49999872,19,david-white-65k-mat-l01200-absorption-seed42,historical full absorption,False,False
+BatchTopK,131072,7.352226273334954,199.399658203125,export measured,200,49999872,24,david-white-131k-btk-l0200-absorption-seed42,historical full absorption,False,False
+BatchTopK,131072,1.2019650008467264,400.802734375,export measured,400,49999872,17,david-white-131k-btk-l0400-absorption-seed42,historical full absorption,False,False
+BatchTopK,131072,0.31716762525998693,603.2828369140625,export measured,600,49999872,18,david-white-131k-btk-l0600-absorption-seed42,historical full absorption,False,False
+BatchTopK,131072,0.1592777726008465,805.2113037109375,export measured,800,49999872,17,david-white-131k-btk-l0800-absorption-seed42,historical full absorption,True,False
+BatchTopK,131072,2.1754059353760833,1208.3963623046875,export measured,1200,49999872,14,david-white-131k-btk-l01200-absorption-seed42,historical full absorption,False,False
+Matryoshka,131072,3.2740143239681694,200.455322265625,export measured,200,49999872,22,david-white-131k-mat-l0200-absorption-seed42,historical full absorption,False,False
+Matryoshka,131072,1.8637379386744768,401.634521484375,export measured,400,49999872,18,david-white-131k-mat-l0400-absorption-seed42,historical full absorption,False,False
+Matryoshka,131072,0.7502083264572186,603.331298828125,export measured,600,49999872,13,david-white-131k-mat-l0600-absorption-seed42,historical full absorption,True,False
+Matryoshka,131072,1.287447115419815,804.322998046875,export measured,800,49999872,13,david-white-131k-mat-l0800-absorption-seed42,historical full absorption,False,False
+Matryoshka,131072,1.9898789615021322,1204.90380859375,export measured,1200,49999872,14,david-white-131k-mat-l01200-absorption-seed42,historical full absorption,False,False
+BatchTopK,524288,5.349423966241437,207.63232421875,export measured,200,49999872,25,david-white-524k-btk-l0200-absorption-seed42,historical full absorption,False,False
+BatchTopK,524288,0.6312609021743822,397.029541015625,export measured,400,49999872,20,david-white-524k-btk-l0400-absorption-seed42,historical full absorption,False,False
+BatchTopK,524288,0.606345108829511,600.668212890625,export measured,600,49999872,19,david-white-524k-btk-l0600-absorption-seed42,historical full absorption,False,False
+BatchTopK,524288,0.4404877519172365,804.1705322265625,export measured,800,49999872,15,david-white-524k-btk-l0800-absorption-seed42,historical full absorption,True,False
+BatchTopK,524288,0.8820876387632187,1205.26904296875,export measured,1200,49999872,11,david-white-524k-btk-l01200-absorption-seed42,historical full absorption,False,False
+Matryoshka,524288,3.267650220322411,199.45849609375,export measured,200,49999872,23,david-white-524k-mat-l0200-absorption-seed42,historical full absorption,False,False
+Matryoshka,524288,2.243162921096111,401.4224853515625,export measured,400,49999872,19,david-white-524k-mat-l0400-absorption-seed42,historical full absorption,False,False
+Matryoshka,524288,0.6202946869749982,602.805908203125,export measured,600,49999872,13,david-white-524k-mat-l0600-absorption-seed42,historical full absorption,True,False
+Matryoshka,524288,0.8897141132052161,804.3948974609375,export measured,800,49999872,18,david-white-524k-mat-l0800-absorption-seed42,historical full absorption,False,False
+Matryoshka,524288,3.283074936118984,1204.3358154296875,export measured,1200,49999872,15,david-white-524k-mat-l01200-absorption-seed42,historical full absorption,False,False
+BeFOND,16384,0.38492916293191043,1144.7734375,"training validation, not absorption readout",,49999872,23,gemma-16k-best-saved-hzrphyhd-absorption-seed42,whitened; T3; hzrphyhd,True,False
+BeFOND,65536,5.013153903668274,1653.8828125,"training validation, not absorption readout",,49999872,24,gemma-65k-best-saved-rmxwp8ln-absorption-seed42,whitened; T10; rmxwp8ln,False,False
+BeFOND,131072,1.11393257103099,2467.21875,"training validation, not absorption readout",,49999872,22,gemma-131k-best-saved-momzw36u-absorption-seed42,whitened; T3; momzw36u,True,False
+BeFOND,524288,0.40616686865221535,2514.5390625,"training validation, not absorption readout",,49999872,24,gemma-absorption-524k-jhcslpwz-T10-p05-historical,whitened; T10; jhcslpwz,True,False
+BeFOND,524288,0.42312477004573396,2625.03125,"training validation, not absorption readout",,49999872,23,gemma-524k-best-saved-i8qfm8uu-absorption-seed42,whitened; T3; i8qfm8uu,False,False
+Gemma Scope,524288,52.670359473569995,115,release label,,8000000000,26,gemmascope-524k-six-sparsities-historical-absorption,historical full absorption,False,False
+Gemma Scope,524288,86.7474466358828,22,release label,,8000000000,26,gemmascope-524k-six-sparsities-historical-absorption,historical full absorption,False,False
+Gemma Scope,524288,15.46318554604382,227,release label,,8000000000,26,gemmascope-524k-six-sparsities-historical-absorption,historical full absorption,True,False
+Gemma Scope,524288,85.17234088932777,29,release label,,8000000000,26,gemmascope-524k-six-sparsities-historical-absorption,historical full absorption,False,False
+Gemma Scope,524288,80.58201646288568,46,release label,,8000000000,26,gemmascope-524k-six-sparsities-historical-absorption,historical full absorption,False,False
+Gemma Scope,524288,69.06133185633539,65,release label,,8000000000,26,gemmascope-524k-six-sparsities-historical-absorption,historical full absorption,False,False
+Gemma Scope,16384,2.867661338433612,176,release label,,8000000000,22,,historical full absorption,True,True
+Gemma Scope,65536,8.533513183683048,141,release label,,8000000000,25,,historical full absorption,True,True
+Gemma Scope,1048576,28.417972544877944,207,release label,,8000000000,26,,historical full absorption,True,True
+BeFOND,65536,1.8992149666696387,1809.453125,"training validation, not absorption readout",,40960000,24,gemma-65k-best-t3-619dh699-step10000-absorption-seed42,whitened; T3; 619dh699; step 10000; historical full absorption,True,False

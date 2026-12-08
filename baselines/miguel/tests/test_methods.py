@@ -23,3 +23,25 @@ def test_single_latent_mean_field_is_exact_and_updates_finite():
     assert all(np.isfinite(np.asarray(v)).all() for v in new.values())
     assert np.all(np.asarray(jnp.exp(new['logvar'])) > 0)
     assert bool(aux['parameters_finite'])
+
+
+def test_gamp_chunk_matches_across_checkpoint(tmp_path):
+    from jax.sharding import Mesh
+    from baselines.miguel import gamp, shared
+
+    cfg = replace(shared.selected_config("gamp", 16384, 0), width=6, dim=4,
+                  batch=8, buffer=64, tokens=128, init_backend="cpu", steps=3)
+    mesh = Mesh(np.array(jax.devices("cpu")[:1]), ("data",))
+    with jax.default_device(mesh.devices.flat[0]):
+        p = shared.initialize(cfg)
+        template = gamp.initial_state(p, cfg)
+        xs = jax.random.normal(jax.random.key(11), (8, 8, 4))
+        chunk = shared.make_chunk(cfg, gamp, mesh)
+        q, state, ok, _ = chunk(p, template, xs)
+        assert bool(ok) and int(state[1]) == 8
+        path = tmp_path / "gamp.npz"
+        shared.save_checkpoint(path, q, state, cfg)
+        restored = shared.restore(path, template, cfg)
+        for left, right in zip(jax.tree.leaves(chunk(q, state, xs)[:2]),
+                               jax.tree.leaves(chunk(*restored, xs)[:2]), strict=True):
+            np.testing.assert_array_equal(left, right)

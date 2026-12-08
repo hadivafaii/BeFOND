@@ -157,6 +157,12 @@ class CachedActivationStream:
         from .normalization import ActivationNormalizer
         self.config = config
         self.device = torch.device(device)
+        for key, manifest in (
+                ("prepared_manifest_sha256", pathlib.Path(config["path"]).expanduser() / DATA_MANIFEST),
+                ("whitening_manifest_sha256", pathlib.Path(config.get("normalization_path") or ".").expanduser() / "manifest.json")):
+            expected_hash = config.get(key)
+            if expected_hash and hashlib.sha256(manifest.read_bytes()).hexdigest() != expected_hash:
+                raise ValueError(f"Gemma reference data checksum mismatch: {manifest}")
         self.source = CachedGemmaActivationSource(config["path"], device=device)
         self.num_tokens = int(config.get("training_tokens", self.source.num_tokens))
         if not 0 < self.num_tokens <= self.source.num_tokens:

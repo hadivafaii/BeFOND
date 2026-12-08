@@ -1,11 +1,11 @@
 """Small protocol metadata helpers shared by the optional benchmark adapters."""
 
-from dataclasses import asdict
 from importlib.metadata import version
 import hashlib
 import json
 from pathlib import Path
 import random
+import tempfile
 import time
 import uuid
 
@@ -22,9 +22,18 @@ def identity(value):
 def _save_json(path, value):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(json.dumps(value, indent=2, default=str) + "\n")
-    temporary.replace(path)
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as stream:
+        temporary = Path(stream.name)
+        try:
+            stream.write(json.dumps(value, indent=2, default=str) + "\n")
+        except BaseException:
+            stream.close()
+            temporary.unlink(missing_ok=True)
+            raise
+    try:
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def task_seed(seed, name):

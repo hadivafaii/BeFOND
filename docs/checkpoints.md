@@ -1,4 +1,4 @@
-# Model bundles and future checkpoint releases
+# Model bundles and checkpoint releases
 
 Each BeFOND width is independent. A Hub repository may contain subfolders such
 as `gemma/16384/` and `gemma/65536/`; these are layout examples, not published
@@ -21,7 +21,7 @@ Bundles and native checkpoints save `inference_integrator` with the model
 configuration. Loading preserves that choice, including historical `etd1`
 models. If an older checkpoint, bundle, or converted research configuration
 omits the field, loading or conversion uses the original `etd1` default.
-New models and runnable dataset recipes default to `etd1_guarded`.
+New models default to `etd1_guarded`. Gemma reference recipes select `etd1`.
 Both integrators, as well as `euler`, can be saved and loaded. See the
 [algorithm guide](algorithm.md#inference) for the guarded update's constraints.
 

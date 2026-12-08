@@ -20,7 +20,7 @@ Read the main components in this order:
 
 General defaults live in `ModelConfig` and [`TrainConfig`](config.py). The
 [`experiment configurations`](../configs/) expose the current benchmark
-settings. The default integrator is `etd1_guarded` for every dataset. See the
+settings. New models default to `etd1_guarded`. Gemma reference recipes select `etd1`. See the
 [algorithm guide](../docs/algorithm.md) for the equations and
 [checkpoint guide](../docs/checkpoints.md) for loading trained models.
 

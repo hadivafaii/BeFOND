@@ -1,0 +1,214 @@
+"""Offline checks for Gemma paper recipes, held-out readouts, and dictionary matching."""
+
+from contextlib import nullcontext
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+import torch
+
+from befond.checkpoints import save_checkpoint
+from befond.config import load_config
+from befond.data.files import sha256_file
+from befond.evaluation.consistency import compare, load_bundle
+from befond.evaluation.adapter import BeFONDAdapter
+from befond.evaluation.protocol import _save_json
+from befond.model import BeFOND, ModelConfig
+from experiments.gemma import archive, evaluate, reproduce
+
+
+def test_reference_index_and_evaluation_schedule():
+    index = archive.model_index()
+    keys = {(row["width"], row["seed"]) for row in index["befond"]}
+    assert keys == {(width, seed) for width in (16384, 65536, 131072, 524288) for seed in range(5)}
+    root = Path(__file__).resolve().parents[1]
+    for row in index["befond"]:
+        config = load_config(root / row["config"])
+        model, training = config["model"], config["train"]
+        assert (model["num_latents"], model["seed"]) == (row["width"], row["seed"])
+        assert model["inference_integrator"] == "etd1"
+        assert training["train_steps"] == 12207 and training["keep_step_checkpoints"]
+        assert config["provenance"]["training_run_id"] == row["training_run_id"]
+        assert len(bytes.fromhex(row["checkpoint_sha256"])) == 32
+    jobs = list(reproduce.evaluation_jobs(final=True))
+    assert len(list(reproduce.evaluation_jobs(final=False))) == 1
+    assert {j[2] for j in jobs if j[2]} == {200, 400, 600, 800}
+    assert {j[1] for j in jobs} == {1, 2, 5, 10, 20, 50, 100}
+
+
+def test_frozen_evaluation_matched_l0_and_consistency(tmp_path, monkeypatch):
+    # Fixed held-out calibration and diagnostic samples exercise the public CLI offline.
+    from befond.data import activation_cache
+    from befond.evaluation import diagnostics
+
+    model = BeFOND(ModelConfig(input_dim=3, num_latents=4, inference_integrator="etd1", seed=3))
+    x = torch.randn(12, 3, generator=torch.Generator().manual_seed(730))
+    config = {"train": {"kl_beta": 1}, "data": {"normalization": "none", "path": "unused"},
+              "evaluation": {"steps": 3}}
+    ckpt = tmp_path / "checkpoint.pt"
+    save_checkpoint(model, ckpt, config=config, step=5)
+    def adapter(model, normalizer, **kwargs):
+        cfg = SimpleNamespace(d_sae=4, d_in=3)
+        return BeFONDAdapter(model, normalizer, cfg=cfg, **kwargs)
+    monkeypatch.setattr(evaluate, "BeFONDAdapter", adapter)
+    monkeypatch.setattr(evaluate, "load_gemma", lambda *a: object())
+    class Source:
+        split_manifest = {"tokens_sha256": "test"}
+        def __init__(self, path, split, device):
+            assert split == "calibration"
+        def iter_activations(self, batch_size, tokens):
+            assert tokens == len(x)
+            return iter(x.split(batch_size))
+    monkeypatch.setattr(activation_cache, "CachedGemmaActivationSource", Source)
+    def prepare(config, adapter, llm, cache):
+        cache.mkdir(parents=True, exist_ok=True)
+        p = cache / "batch.pt"
+        torch.save({"activations": x.unsqueeze(0), "valid": torch.ones(1, len(x), dtype=torch.bool)}, p)
+        _save_json(cache / "inputs.json", {"files": [{"file": p.name, "sha256": sha256_file(p)}]})
+    monkeypatch.setattr(diagnostics, "prepare_inputs", prepare)
+    output = tmp_path / "evaluation"
+    args = [str(ckpt), "--evals", "diagnostics", "--target-l0", "2", "--calibration-tokens", "12",
+            "--device", "cpu", "--microbatch-size", "4", "--output", str(output), "--cache", str(tmp_path / "inputs")]
+    evaluate.main(args)
+    stats = json.loads((output / "diagnostics.json").read_text())
+    assert stats["eval_result_metrics"]["mean_l0"] == 2
+    manifest = json.loads((output / "evaluation_config.json").read_text())
+    assert manifest["calibration"]["calibration_mean_l0"] == 2
+    bundle = load_bundle(ckpt, output / "diagnostics/activity.pt")
+    match = compare(bundle, bundle, query_atoms=3, sampling_seeds=[10])
+    for result in match["results"].values():
+        assert result["exact_one_to_one"]["mean_matched_absolute_cosine"] == pytest.approx(1)
+    from befond.evaluation import reporting
+    calls, summary = [], {}
+    def init(**kwargs):
+        calls.append(kwargs)
+        return nullcontext(SimpleNamespace(summary=summary))
+    monkeypatch.setitem(sys.modules, "wandb", SimpleNamespace(init=init))
+    monkeypatch.setattr(reporting, "wandb_project_dir", lambda project: tmp_path / project / "wandb")
+    for _ in range(2):
+        evaluate.main([*args, "--wandb-source", "test/BeFOND/fit1"])
+    assert calls[0]["id"] == calls[1]["id"] and calls[0]["resume"] == "allow"
+    assert calls[0]["project"] == "BeFOND_eval" and Path(calls[0]["dir"]).is_dir()
+    assert calls[0]["config"]["checkpoint_metadata"]["global_step"] == 5
+    assert calls[0]["config"]["inference_steps"] == 3 and summary["diagnostics/mean_l0"] == 2
+    with pytest.raises(ValueError, match="different checkpoint or evaluation"):
+        evaluate.main([*args, "--steps", "2"])
+
+
+def test_reference_archive_conversion_and_integrity(tmp_path, monkeypatch):
+    hub = pytest.importorskip("huggingface_hub")
+    from befond.checkpoints import load_checkpoint
+    from befond.data.normalization import StreamingCovariance
+
+    remote = tmp_path / "upstream"
+    weights = remote / "checkpoints" / "step-00012207.pt"
+    weights.parent.mkdir(parents=True)
+    model = BeFOND(ModelConfig(input_dim=3, num_latents=4, inference_integrator="etd1", seed=0))
+    torch.save({"model": {"dec.weight": model.decoder.T[:, :, None, None],
+                          "dec_log_sigma": model.log_variance / 2,
+                          "u_init.0": model.prior_logits, "dec.bias": model.bias}}, weights)
+    _save_json(remote / "ConfigPoisVAE.json", {"truncation_ceiling": 1, "seed": 0,
+               "fit_dec_bias": model.bias is not None, "inference_integrator": "etd1"})
+    _save_json(remote / "ConfigTrain.json", {"kl_beta": 1})
+    transform = StreamingCovariance(3)
+    transform.update(torch.randn(10, 3))
+    transform.save(remote / "normalization")
+    payloads = [path for path in remote.rglob("*") if path.is_file()]
+    digest = sha256_file(weights)
+    _save_json(weights.with_suffix(".json"), dict(width=4, seed=0, prefix="run-test", step=12207,
+               checkpoint_sha256=digest, files=[dict(remote=p.relative_to(remote).as_posix(),
+               size=p.stat().st_size, sha256=sha256_file(p)) for p in payloads]))
+    monkeypatch.setattr(archive, "model_index", lambda: {"checkpoint_archive": {}, "befond": [
+        dict(width=4, seed=0, prefix="run-test", checkpoint_updates=12207, checkpoint_sha256=digest)]})
+    monkeypatch.setattr(hub, "hf_hub_download", lambda *, filename, **kw: remote / filename.removeprefix("run-test/"))
+    bundle = archive.fetch_reference(4, 0, 12207, tmp_path / "bundle")
+    restored, _ = load_checkpoint(bundle)
+    torch.testing.assert_close(restored.decoder, model.decoder)
+    assert restored.normalization_path.is_file()
+    weights.write_bytes(b"modified")
+    with pytest.raises(ValueError, match="Checksum mismatch"):
+        archive.fetch_reference(4, 0, 12207, tmp_path / "corrupt")
+    assert not (tmp_path / "corrupt").exists()
+
+
+def test_public_cli_dispatches_all_gemma_families(tmp_path, monkeypatch):
+    from befond.evaluation import benchmarks, core, diagnostics, ravel, sae_probes, sparse_probe
+
+    calls = []
+    model = BeFOND(ModelConfig(input_dim=3, num_latents=4, inference_integrator="etd1"))
+    checkpoint = tmp_path / "checkpoint.pt"
+    save_checkpoint(model, checkpoint, step=7, config={
+        "train": {"kl_beta": 1}, "data": {"normalization": "none"}, "evaluation": {"steps": 1}})
+    def adapter(model, normalizer, **kwargs):
+        return BeFONDAdapter(model, normalizer, cfg=SimpleNamespace(d_sae=4, d_in=3), **kwargs)
+    def score(name):
+        def run(*args, **kwargs):
+            calls.append(name)
+            return {"eval_config": {}, "eval_result_metrics": {"score": 1}}
+        return run
+    monkeypatch.setattr(evaluate, "BeFONDAdapter", adapter)
+    monkeypatch.setattr(evaluate, "load_gemma", lambda device: object())
+    monkeypatch.setattr(diagnostics, "run_diagnostics", score("diagnostics"))
+    monkeypatch.setattr(core, "core_config", lambda _: object())
+    monkeypatch.setattr(core, "run_core", score("core"))
+    monkeypatch.setattr(sparse_probe, "run_sparse_probe", score("probe"))
+    monkeypatch.setattr(sae_probes, "sae_probes_config", lambda _: object())
+    monkeypatch.setattr(sae_probes, "run_sae_probes", score("sae_probes"))
+    monkeypatch.setattr(ravel, "ravel_config", lambda _: object())
+    monkeypatch.setattr(ravel, "ravel_tasks", lambda _: {"city": object()})
+    monkeypatch.setattr(ravel, "load_ravel_model", lambda _: object())
+    monkeypatch.setattr(ravel, "run_ravel", score("ravel"))
+    monkeypatch.setattr(ravel, "merge_ravel", lambda config, results: results["city"])
+    monkeypatch.setattr(benchmarks, "benchmark_configs",
+                        lambda _: {name: object() for name in ("absorption", "scr", "tpp")})
+    monkeypatch.setattr(benchmarks, "prepare_benchmark_cache", lambda *args: None)
+    monkeypatch.setattr(benchmarks, "run_benchmark", lambda name, *args: score(name)())
+    output = tmp_path / "full"
+    args = [str(checkpoint), "--device", "cpu", "--output", str(output),
+            "--cache", str(tmp_path / "cache"), "--evals", *evaluate.FAMILIES]
+    evaluate.main(args)
+    evaluate.main(args)
+    assert calls == list(evaluate.FAMILIES)
+    assert all(json.loads((output / f"{name}.json").read_text())["eval_result_metrics"]["score"] == 1
+               for name in evaluate.FAMILIES)
+
+
+def test_archive_upload_verifies_remote_bytes_before_receipt(tmp_path, monkeypatch):
+    hub = pytest.importorskip("huggingface_hub")
+    import hashlib
+
+    run = tmp_path / "run"
+    (run / "checkpoints").mkdir(parents=True)
+    (run / "checkpoints" / "checkpoint-00000001.pt").write_bytes(b"immutable weights")
+    _save_json(run / "config.json", {"train": {"train_steps": 1}})
+    remote = {}
+    class API:
+        def repo_info(self, *args, **kwargs):
+            return SimpleNamespace(private=False, sha="previous")
+        def create_commit(self, *, operations, parent_commit, **kwargs):
+            assert parent_commit == "previous"
+            for op in operations:
+                remote[op.path_in_repo] = Path(op.path_or_fileobj).read_bytes()
+            return SimpleNamespace(oid="verified")
+        def get_paths_info(self, repo, *, paths, revision, repo_type):
+            assert repo_type == "dataset"
+            if revision == "previous":
+                return []
+            assert revision == "verified"
+            entries = []
+            for name in paths:
+                data = remote[name]
+                git = hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
+                lfs = SimpleNamespace(sha256=hashlib.sha256(data).hexdigest()) if name.endswith(".pt") else None
+                entries.append(SimpleNamespace(path=name, size=len(data), lfs=lfs, blob_id=git))
+            return entries
+    api = API()
+    monkeypatch.setattr(hub, "HfApi", lambda: api)
+    receipt = archive.upload_run(run, "example/checkpoints", "cohort/seed-1")
+    assert receipt["revision"] == "verified" and (run / "archive_receipt.json").exists()
+    weights = run / "checkpoints/checkpoint-00000001.pt"
+    remote["cohort/seed-1/weights.pt"] = b"modified"
+    with pytest.raises(ValueError, match="Remote payload mismatch"):
+        archive.verify_upload(api, "example/checkpoints", "verified", {"cohort/seed-1/weights.pt": weights})

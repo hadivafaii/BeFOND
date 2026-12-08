@@ -1,8 +1,8 @@
-# Mean-field checks
+# Mean-field and GAMP checks
 
 [`test_methods.py`](test_methods.py) compares the single-latent mean-field
 posterior with its analytic solution, then checks one parameter update for
-mean field. Parameters must stay finite and variances positive.
+mean field. The GAMP test compiles a chunk of updates and checks that resuming a checkpoint reproduces the next chunk's parameters and optimizer state.
 
 Use an environment with the project, pytest, JAX and Optax
 (`python -m pip install -e ".[test,miguel]"`). Run **from the repository root**:

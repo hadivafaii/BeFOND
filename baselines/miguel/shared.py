@@ -1,6 +1,6 @@
-"""Shared configuration, data, checkpointing and evaluation for MF.
+"""Shared configuration, data, checkpointing and evaluation for MF and GAMP.
 
-The numerical method implementation lives in mf.py.
+The numerical method implementations live in mf.py and gamp.py.
 """
 
 import argparse
@@ -60,8 +60,15 @@ def finite(tree):
 
 
 def make_chunk(cfg, method, mesh):
-    """Compile eight-update chunks for mean-field learning."""
-    step = jax.jit(lambda p, s, x: method.update(p, s, x, cfg))
+    """Compile eight-update chunks with GAMP's per-step shard_map reduction."""
+    if cfg.method == 'gamp':
+        def local(p, s, x):
+            p, s, aux = method.update(p, s, x, cfg, 'data')
+            return p, s, jax.lax.pmean(aux, 'data')
+        step = jax.jit(jax.shard_map(local, mesh=mesh, in_specs=(P(), P(), P('data', None)),
+                            out_specs=(P(), P(), P()), check_vma=False))
+    else:
+        step = jax.jit(lambda p, s, x: method.update(p, s, x, cfg))
 
     def chunk(p, s, xs):
         def one(c, x):
@@ -244,7 +251,7 @@ def train(args, method):
         cache_manifest_sha256=file_digest(args.cache/'activation_manifest.json') if cache else None,
         data=cache.manifest if cache else dict(benchmark='historical-parent-unscaled', data_seed=1,
             generator_revision=SYNTH_REVISION, batch=1024, split='trn', shuffle=False), versions=versions,
-        source_sha256={n: file_digest(Path(__file__).with_name(n)) for n in ('mf.py', 'shared.py', 'config.py')},
+        source_sha256={n: file_digest(Path(__file__).with_name(n)) for n in (method.NAME + '.py', 'shared.py', 'config.py')},
         devices=[str(d) for d in jax.devices()], config=asdict(cfg)))
     mesh = Mesh(np.array(jax.devices()), ('data',))
     p, state = jax.device_put((p, state), NamedSharding(mesh, P()))

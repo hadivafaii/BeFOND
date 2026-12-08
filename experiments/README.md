@@ -1,6 +1,6 @@
 # Experiments
 
-This package connects the shared BeFOND model, trainer, and metrics to three datasets. Each experiment has a small training entrypoint and its own preparation/evaluation commands; the numerical learning rule stays in [`befond/`](../befond/README.md).
+This package contains benchmark recipes, research models and tools for comparing fits. The Bernoulli model and its training loop live in [befond](../befond/README.md).
 
 With the base package installed, run **from the repository root**:
 
@@ -16,8 +16,12 @@ These commands print resolved settings without downloading data or running train
 | --- | --- |
 | [synthetic](synthetic/README.md) | Dictionary and feature recovery on the public SynthSAEBench generator. |
 | [superposition](superposition/README.md) | Dimension-specific generators and a grid comparing inference horizons as feature overlap changes. |
-| [gemma](gemma/README.md) | Gemma activation preparation, whitening, training, SAE Probes, and RAVEL. |
+| [gemma](gemma/README.md) | Gemma activation preparation, reference training, full SAEBench evaluation and checkpoint consistency. |
+| [pythia](pythia/README.md) | Pythia-160M activation preparation, SAE training and feature-overlap analysis. |
+| [counts](counts/README.md) | Poisson and truncated-Poisson inference, sampled inference and TBPTT. |
+| [vision](vision/README.md) | Natural images, synthetic image generators, and visual-response analyses. |
+| [sweep](../docs/experiments.md) and [explorer](explorer/README.md) | GPU-aware trial scheduling, recovery, and interactive W&B comparisons. |
 
-Start with the JSON files in [`configs/`](../configs/README.md), then read the experiment's `train.py`, `prepare.py`, and `evaluate.py`. Training entrypoints delegate to [`befond/training.py`](../befond/training.py); data sources and metrics live in [`befond/data`](../befond/data/README.md) and [`befond/evaluation`](../befond/evaluation/README.md).
+Start with the JSON files in [`configs/`](../configs/README.md), then read the experiment's `train.py`, `prepare.py`, and `evaluate.py`. The synthetic, superposition and Gemma training entrypoints delegate to [`befond/training.py`](../befond/training.py); data sources and metrics live in [`befond/data`](../befond/data/README.md) and [`befond/evaluation`](../befond/evaluation/README.md).
 
 Full synthetic/superposition runs need the optional `synthetic` environment. Gemma uses the separate optional `gemma` environment and Hugging Face model access. Follow each experiment's README before launching its preparation or training recipe; the default budgets are substantial. For a small training example without downloaded data, use [`examples/`](../examples/README.md).

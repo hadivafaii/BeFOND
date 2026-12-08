@@ -1,10 +1,24 @@
 """Expose recurrent BeFOND inference as an SAE with raw-coordinate I/O."""
 
+from pathlib import Path
+
 import torch
 from torch import nn
 
 from befond.data.gemma_spec import MODEL_NAME, HOOK_NAME, HOOK_LAYER
 from befond.data.normalization import ActivationNormalizer
+
+
+def checkpoint_normalizer(checkpoint, model, data):
+    """Resolve the saved transform for a portable bundle or step checkpoint."""
+    payload = getattr(model, "normalization_path", None)
+    checkpoint = Path(checkpoint)
+    if payload is None and checkpoint.parent.name == "checkpoints":
+        bundled = checkpoint.parent.parent / "pretrained" / "normalization.pt"
+        if bundled.is_file():
+            payload = bundled
+    normalizer = ActivationNormalizer.from_artifact(data["normalization"], payload or data.get("normalization_path"))
+    return normalizer
 
 
 class BeFONDAdapter(nn.Module):
@@ -24,6 +38,9 @@ class BeFONDAdapter(nn.Module):
         if self.input_scale <= 0:
             raise ValueError("input_scale must be positive.")
         self.microbatch_size, self.readout = int(microbatch_size), readout
+        self.threshold = None
+        if self.steps < 1 or self.microbatch_size < 1:
+            raise ValueError("Inference steps and microbatch size must be positive.")
         if readout not in ("posterior_mean", "posterior_threshold"):
             raise ValueError("Readout must be posterior_mean or posterior_threshold.")
         decoder = self.normalizer.decoder_to_raw(model.decoder.detach() / self.input_scale).T
@@ -64,6 +81,12 @@ class BeFONDAdapter(nn.Module):
         self._sync_cfg()
         return self
 
+    @torch.no_grad()
+    def infer_batch(self, x):
+        raw = x.to(device=self.device, dtype=self.dtype)
+        batch = self.normalizer.transform(raw) * self.input_scale
+        return self.model.infer(batch, steps=self.steps, beta=self.beta)
+
     @torch.inference_mode(False)
     @torch.no_grad()
     def encode(self, x):
@@ -71,9 +94,11 @@ class BeFONDAdapter(nn.Module):
         flat = x.reshape(-1, self.cfg.d_in).to(device=self.device, dtype=self.dtype)
         result = self.W_dec.new_empty((len(flat), self.cfg.d_sae))
         for start in range(0, len(flat), self.microbatch_size):
-            batch = self.normalizer.transform(flat[start:start + self.microbatch_size]) * self.input_scale
-            means = self.model.infer(batch, steps=self.steps, beta=self.beta).mean
-            if self.readout == "posterior_threshold":
+            posterior = self.infer_batch(flat[start:start + self.microbatch_size])
+            means = posterior.mean
+            if self.threshold is not None:
+                means = means * (posterior.logits >= self.threshold)
+            elif self.readout == "posterior_threshold":
                 means = means * (means > 0.5)
             result[start:start + len(means)] = means * self.decoder_norms
         return result.reshape(shape)

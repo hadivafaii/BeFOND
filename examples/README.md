@@ -3,7 +3,7 @@
 Start here to see a complete BeFOND training run. [`train_toy.py`](train_toy.py)
 uses [`toy.json`](toy.json) to learn 24 binary features from 12-dimensional
 synthetic observations. It runs 30 updates on CPU, without downloads or accounts.
-It uses `etd1_guarded`, the same default inference integrator as every dataset.
+It uses `etd1_guarded`, the default integrator of the base model.
 
 Run these commands from the repository root:
 

@@ -1,112 +1,204 @@
 {
   "schema_version": 1,
-  "description": "Selected BeFOND Gemma models in the paper, evaluated after 12,207 updates. Model/training fields are translated from the recorded research configurations; data paths use this release layout.",
+  "description": "Five-seed BeFOND reference cohort and comparison models for Gemma-2-2B layer 12.",
   "befond": [
     {
       "width": 16384,
       "seed": 0,
+      "prefix": "gemma-2-2b/layer-12/width-16384/seed-0/run-ed33ac77",
+      "checkpoint_sha256": "35d5cbabb67e76dbd5b8d6361e9ea9710f1505237d9f0ccb6e1a335e7544e6bc",
       "config": "configs/gemma-16k-seed0.json",
-      "training_run_id": "hzrphyhd",
-      "evaluation_run_id": "f02175ca",
+      "training_run_id": "ed33ac77",
       "checkpoint_updates": 12207,
       "evaluation_steps": 10
     },
     {
       "width": 16384,
       "seed": 1,
+      "prefix": "gemma-2-2b/layer-12/width-16384/seed-1/run-1a532313",
+      "checkpoint_sha256": "92c45d3ca6db85fb2a32f441e2f394ecf888deec12943ba2025869cf121b28de",
       "config": "configs/gemma-16k-seed1.json",
-      "training_run_id": "o37pnnij",
-      "evaluation_run_id": "5cf5fbce",
+      "training_run_id": "1a532313",
       "checkpoint_updates": 12207,
       "evaluation_steps": 10
     },
     {
       "width": 16384,
       "seed": 2,
+      "prefix": "gemma-2-2b/layer-12/width-16384/seed-2/run-344066a0",
+      "checkpoint_sha256": "b1ba7da4ce821172e22f642b266bec922a5d068b069ccdc80acbf16cf53d39c2",
       "config": "configs/gemma-16k-seed2.json",
-      "training_run_id": "p9eifw6o",
-      "evaluation_run_id": "79c3f952",
+      "training_run_id": "344066a0",
+      "checkpoint_updates": 12207,
+      "evaluation_steps": 10
+    },
+    {
+      "width": 16384,
+      "seed": 3,
+      "prefix": "gemma-2-2b/layer-12/width-16384/seed-3/run-8dthtl3s",
+      "checkpoint_sha256": "eda293602d646c927f7075cd851774dd32f8b2d3ccc53646674271862c63d4ca",
+      "config": "configs/gemma-16k-seed3.json",
+      "training_run_id": "8dthtl3s",
+      "checkpoint_updates": 12207,
+      "evaluation_steps": 10
+    },
+    {
+      "width": 16384,
+      "seed": 4,
+      "prefix": "gemma-2-2b/layer-12/width-16384/seed-4/run-dxt6rfco",
+      "checkpoint_sha256": "7d45710fc46de1911ee65dd2141722d19a7889574d22a89a9e51bff2fee7b8f6",
+      "config": "configs/gemma-16k-seed4.json",
+      "training_run_id": "dxt6rfco",
       "checkpoint_updates": 12207,
       "evaluation_steps": 10
     },
     {
       "width": 65536,
       "seed": 0,
+      "prefix": "gemma-2-2b/layer-12/width-65536/seed-0/run-c6d0087e",
+      "checkpoint_sha256": "87e4733ade0c07d51ecf9329cd323667c659b685c44b9ef594094f07f28b3a88",
       "config": "configs/gemma-64k-seed0.json",
-      "training_run_id": "619dh699",
-      "evaluation_run_id": "4c4937c4",
+      "training_run_id": "c6d0087e",
       "checkpoint_updates": 12207,
       "evaluation_steps": 10
     },
     {
       "width": 65536,
       "seed": 1,
+      "prefix": "gemma-2-2b/layer-12/width-65536/seed-1/run-9c6cd3cc",
+      "checkpoint_sha256": "7a7d27cbab390747c0be0aadfcc9ff53e4564f8c0f43ef25a7a5d1245d55463c",
       "config": "configs/gemma-64k-seed1.json",
-      "training_run_id": "qjn758sj",
-      "evaluation_run_id": "b1bb844f",
+      "training_run_id": "9c6cd3cc",
       "checkpoint_updates": 12207,
       "evaluation_steps": 10
     },
     {
       "width": 65536,
       "seed": 2,
+      "prefix": "gemma-2-2b/layer-12/width-65536/seed-2/run-5d8bd983",
+      "checkpoint_sha256": "3cb19a7673fdd5e7abdb0466b28c160330cec04f0e44dc18162ea6edc1154075",
       "config": "configs/gemma-64k-seed2.json",
-      "training_run_id": "zo8jh842",
-      "evaluation_run_id": "dab84f41",
+      "training_run_id": "5d8bd983",
+      "checkpoint_updates": 12207,
+      "evaluation_steps": 10
+    },
+    {
+      "width": 65536,
+      "seed": 3,
+      "prefix": "gemma-2-2b/layer-12/width-65536/seed-3/run-cusl7kiz",
+      "checkpoint_sha256": "c82c93a5dda238b0c7a780ed4e080b4a6ed53f7c656410170c34bdb54c23b616",
+      "config": "configs/gemma-64k-seed3.json",
+      "training_run_id": "cusl7kiz",
+      "checkpoint_updates": 12207,
+      "evaluation_steps": 10
+    },
+    {
+      "width": 65536,
+      "seed": 4,
+      "prefix": "gemma-2-2b/layer-12/width-65536/seed-4/run-o0vt7bcx",
+      "checkpoint_sha256": "eaee11242c0d10bf3315b77d6c92f0251d0312598315869845e014fff483ad26",
+      "config": "configs/gemma-64k-seed4.json",
+      "training_run_id": "o0vt7bcx",
       "checkpoint_updates": 12207,
       "evaluation_steps": 10
     },
     {
       "width": 131072,
       "seed": 0,
+      "prefix": "gemma-2-2b/layer-12/width-131072/seed-0/run-3ce67ab4",
+      "checkpoint_sha256": "5fbab6d54de84c6a42ac5d290a4d6d570c45a2e30aa60048260eba5c34c1e711",
       "config": "configs/gemma-128k-seed0.json",
-      "training_run_id": "momzw36u",
-      "evaluation_run_id": "632ac275",
+      "training_run_id": "3ce67ab4",
       "checkpoint_updates": 12207,
       "evaluation_steps": 10
     },
     {
       "width": 131072,
       "seed": 1,
+      "prefix": "gemma-2-2b/layer-12/width-131072/seed-1/run-53fbb8b7",
+      "checkpoint_sha256": "fec4e0417b2c3837441429a08ede10736fcbe15bb0cf6f0f5117cf2340b5ee6a",
       "config": "configs/gemma-128k-seed1.json",
-      "training_run_id": "sleavud9",
-      "evaluation_run_id": "8b56c2b1",
+      "training_run_id": "53fbb8b7",
       "checkpoint_updates": 12207,
       "evaluation_steps": 10
     },
     {
       "width": 131072,
       "seed": 2,
+      "prefix": "gemma-2-2b/layer-12/width-131072/seed-2/run-d04089c9",
+      "checkpoint_sha256": "49a12edc22291d04792dabf42aca54ae50e10cd810f9fd7e966bab3b50016c2c",
       "config": "configs/gemma-128k-seed2.json",
-      "training_run_id": "0volxoem",
-      "evaluation_run_id": "683a2181",
+      "training_run_id": "d04089c9",
+      "checkpoint_updates": 12207,
+      "evaluation_steps": 10
+    },
+    {
+      "width": 131072,
+      "seed": 3,
+      "prefix": "gemma-2-2b/layer-12/width-131072/seed-3/run-whu9lj49",
+      "checkpoint_sha256": "750f695e176de15ec7ceb747dfd63f11e70b3b5f7fb9e1c243c273f03915a339",
+      "config": "configs/gemma-128k-seed3.json",
+      "training_run_id": "whu9lj49",
+      "checkpoint_updates": 12207,
+      "evaluation_steps": 10
+    },
+    {
+      "width": 131072,
+      "seed": 4,
+      "prefix": "gemma-2-2b/layer-12/width-131072/seed-4/run-1g36pmd2",
+      "checkpoint_sha256": "acaf03dbb5a70481632ad9b6cfc9d68d8808e4c999c85493ec6698f4be91836e",
+      "config": "configs/gemma-128k-seed4.json",
+      "training_run_id": "1g36pmd2",
       "checkpoint_updates": 12207,
       "evaluation_steps": 10
     },
     {
       "width": 524288,
       "seed": 0,
+      "prefix": "gemma-2-2b/layer-12/width-524288/seed-0/run-rjgli0uo",
+      "checkpoint_sha256": "92fabb0eb075cd81ccbdd5d0391277f112fbdbb75e6947a86bfdb27d6ac4c7ab",
       "config": "configs/gemma-512k-seed0.json",
-      "training_run_id": "jhcslpwz",
-      "evaluation_run_id": "b7bce9f0",
+      "training_run_id": "rjgli0uo",
       "checkpoint_updates": 12207,
       "evaluation_steps": 10
     },
     {
       "width": 524288,
       "seed": 1,
+      "prefix": "gemma-2-2b/layer-12/width-524288/seed-1/run-r0o9rnmq",
+      "checkpoint_sha256": "7d1470f9544d4d25285e9026d209b75f578fbda5ec7dc5cf3a37b9c768613679",
       "config": "configs/gemma-512k-seed1.json",
-      "training_run_id": "titnpbgu",
-      "evaluation_run_id": "d14c64ea",
+      "training_run_id": "r0o9rnmq",
       "checkpoint_updates": 12207,
       "evaluation_steps": 10
     },
     {
       "width": 524288,
       "seed": 2,
+      "prefix": "gemma-2-2b/layer-12/width-524288/seed-2/run-8oysghc0",
+      "checkpoint_sha256": "b240eceb56be6ed53ca42b99159216b6b19b5d2a29cbb3a8559ba4805b7518ac",
       "config": "configs/gemma-512k-seed2.json",
-      "training_run_id": "0im8ms71",
-      "evaluation_run_id": "d9333b8b",
+      "training_run_id": "8oysghc0",
+      "checkpoint_updates": 12207,
+      "evaluation_steps": 10
+    },
+    {
+      "width": 524288,
+      "seed": 3,
+      "prefix": "gemma-2-2b/layer-12/width-524288/seed-3/run-6bq6j98v",
+      "checkpoint_sha256": "04777cabb85589990693ec9377425c6c3193fffa59d185537bca88031553ecc5",
+      "config": "configs/gemma-512k-seed3.json",
+      "training_run_id": "6bq6j98v",
+      "checkpoint_updates": 12207,
+      "evaluation_steps": 10
+    },
+    {
+      "width": 524288,
+      "seed": 4,
+      "prefix": "gemma-2-2b/layer-12/width-524288/seed-4/run-w29lxbqk",
+      "checkpoint_sha256": "aa5237c8c80b3786e6479cac70dd20201332c8867015ed0bf46887193bbd8ca9",
+      "config": "configs/gemma-512k-seed4.json",
+      "training_run_id": "w29lxbqk",
       "checkpoint_updates": 12207,
       "evaluation_steps": 10
     }
@@ -1227,5 +1319,16 @@
         ]
       }
     ]
+  },
+  "checkpoint_archive": {
+    "repo_id": "principled-adaptation-lab/befond-checkpoints",
+    "repo_type": "dataset",
+    "revision": "1354b9e7c6be4c79c5eeae55e8334f45d7245ec7"
+  },
+  "reproduction_data": {
+    "repo_id": "principled-adaptation-lab/gemma-2-2b-l12-reproduction",
+    "repo_type": "dataset",
+    "revision": "81d7a6384c09229b09941f298ea3c8834702d29d",
+    "subfolder": "Datasets/saebench/gemma2-2b-l12-500m"
   }
 }

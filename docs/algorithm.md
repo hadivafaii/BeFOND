@@ -40,11 +40,11 @@ converged. For `beta=0` and finite `h`, the gain is `h`.
 
 `model.inference_integrator` selects the update:
 
-- **`etd1_guarded` (default for all datasets):** start with the ETD1 gain and
+- **`etd1_guarded` (general default):** start with the ETD1 gain and
   backtrack until the candidate passes a free-energy decrease check for every
   example in the batch. One scalar gain is shared across the batch.
-- **`etd1`:** accept the ETD1 proposal without a free-energy check, as in the
-  recorded historical runs.
+- **`etd1`:** accept the ETD1 proposal without backtracking, as in the
+  Gemma reference fits.
 - **`euler`:** advance with gain `h`, which must be finite.
 
 The guard evaluates the expected reconstruction energy, including Bernoulli
@@ -129,3 +129,55 @@ mean-probability cap.
 For a baseline prior, `num_latents * mean(prior)` is its expected active count.
 Posterior activity on real data can differ. Changing width does not automatically
 rescale the other hyperparameters.
+
+## Fast Bernoulli NGD
+
+The reference backend is the default. For single-device training, the fast
+backend caches the decoder products, fuses each ETD1 frame on CUDA, and applies
+the matrix-free flow directly to the decoder increment. It supports the prior
+metric and automatic Taylor/Chebyshev solver with one ETD1 inner step. Logit
+mixing supports any retention. Probability mixing supports retention zero or
+one. Validation and exported models use the reference inference code.
+
+Run the small example with FP32 products on CPU:
+
+```bash
+python examples/train_toy.py --output outputs/fast-toy \
+  --set model.inference_integrator=etd1 --set train.ngd_backend=fast \
+  --set train.ngd_decoder_solver=matrix_free_phi1_auto --set train.ngd_fast_mm_dtype=fp32
+```
+
+On BF16-capable CUDA, `train.ngd_fast_mm_dtype=bf16` uses BF16 matrix inputs
+and FP32 accumulation. It keeps model parameters in FP32 and splits the decoder
+into high and low parts for the reconstruction residual. On PyTorch versions
+that lack native FP32 output from BF16 matrix multiplication, the fallback
+upcasts the rounded inputs for accumulation. Throughput depends on the device
+and PyTorch version.
+
+## Target mean active-feature count
+
+`train.l0_target` sets a target for the average number of posterior means above
+0.5 after `evaluation.steps` (defaults to `model.t_outer`). It requires one
+device, a target between zero and the dictionary width, and a scalar soft norm
+target. At the prior-update cadence, the controller measures this count on the
+incoming training batch, then rescales the decoder and its soft norm target.
+For example, append these options to the command above:
+
+```text
+--set train.decoder_norm_method=soft --set train.decoder_norm_target=1.0
+--set train.l0_target=3 --set train.l0_calibration_n_samples=512
+```
+
+The optional final calibration runs reference inference on fixed validation
+samples. It searches for a common prior-logit offset, then a small decoder
+rescaling if needed. The checkpoint records the achieved L0 and whether it
+falls within 0.3% of the target. The controller scale and update count resume
+from intermediate checkpoints. If interrupted during final calibration, resume
+`checkpoint.pt` to repeat the search on the completed training weights.
+This calibration changes the trained parameters
+and can move prior probabilities outside the training prior budget.
+
+To keep intermediate models for trajectory evaluation, set
+`train.keep_step_checkpoints=true`. Each checkpoint interval and the final
+save retain `checkpoints/checkpoint-NNNNNNNN.pt` alongside the resumable
+`checkpoint.pt`.

@@ -7,39 +7,37 @@ When probing and RAVEL select different sparsities, both models are identified.
 
 ## BeFOND
 
-The twelve configurations below preserve the recorded model and training
-settings for seeds 0–2 except that runnable recipes now select `etd1_guarded`
-as the inference integrator. The original runs used `etd1`; pass
-`--set model.inference_integrator='"etd1"'` when training to select that original
-update rule. Each recipe uses 12,207 decoder updates with global batch 4,096
-(49,999,872 tokens), and whitening fitted on 500M tokens.
+The reference cohort contains five seeds at each width. All 20 recipes use plain
+ETD1, 12,207 decoder updates, global batch size 4,096 and whitening fitted on
+500M tokens. The five 524,288-latent recipes use the replacement cohort’s
+initialization and prior retention. Final benchmark evaluation uses 10 inference
+steps and training validation uses 100.
 
-| Width | Seed 0 | Seed 1 | Seed 2 |
-| ---: | --- | --- | --- |
-| 16,384 | [config](../../configs/gemma-16k-seed0.json) | [config](../../configs/gemma-16k-seed1.json) | [config](../../configs/gemma-16k-seed2.json) |
-| 65,536 | [config](../../configs/gemma-64k-seed0.json) | [config](../../configs/gemma-64k-seed1.json) | [config](../../configs/gemma-64k-seed2.json) |
-| 131,072 | [config](../../configs/gemma-128k-seed0.json) | [config](../../configs/gemma-128k-seed1.json) | [config](../../configs/gemma-128k-seed2.json) |
-| 524,288 | [config](../../configs/gemma-512k-seed0.json) | [config](../../configs/gemma-512k-seed1.json) | [config](../../configs/gemma-512k-seed2.json) |
+| Width | Seed 0 | Seed 1 | Seed 2 | Seed 3 | Seed 4 |
+| ---: | --- | --- | --- | --- | --- |
+| 16,384 | [config](../../configs/gemma-16k-seed0.json) | [config](../../configs/gemma-16k-seed1.json) | [config](../../configs/gemma-16k-seed2.json) | [config](../../configs/gemma-16k-seed3.json) | [config](../../configs/gemma-16k-seed4.json) |
+| 65,536 | [config](../../configs/gemma-64k-seed0.json) | [config](../../configs/gemma-64k-seed1.json) | [config](../../configs/gemma-64k-seed2.json) | [config](../../configs/gemma-64k-seed3.json) | [config](../../configs/gemma-64k-seed4.json) |
+| 131,072 | [config](../../configs/gemma-128k-seed0.json) | [config](../../configs/gemma-128k-seed1.json) | [config](../../configs/gemma-128k-seed2.json) | [config](../../configs/gemma-128k-seed3.json) | [config](../../configs/gemma-128k-seed4.json) |
+| 524,288 | [config](../../configs/gemma-512k-seed0.json) | [config](../../configs/gemma-512k-seed1.json) | [config](../../configs/gemma-512k-seed2.json) | [config](../../configs/gemma-512k-seed3.json) | [config](../../configs/gemma-512k-seed4.json) |
 
-Final evaluation uses 10 inference steps. Training validation uses 100. The
-524K seeds have different recorded initialization, reference-retention and norm
-penalty settings, so use the individual files rather than overriding only the
-width. Evaluation overrides are recorded separately: the 524K seed-0 model was
-trained with reference retention 0.999 and evaluated with retention 1.
+Each entry in [paper_models.json](paper_models.json) gives the run ID, archive
+prefix and SHA-256 of its final checkpoint. The public archive contains all 13
+checkpoint steps per run and their benchmark results at a [fixed Hugging Face
+revision](https://huggingface.co/datasets/principled-adaptation-lab/befond-checkpoints/tree/1354b9e7c6be4c79c5eeae55e8334f45d7245ec7/gemma-2-2b/layer-12).
+Fetch a released fit or train a fresh fit with its recorded hyperparameters.
 
 ```bash
-python -m experiments.gemma.train --config configs/gemma-64k-seed1.json --show-config
-python -m experiments.gemma.train --config configs/gemma-64k-seed1.json \
-  --device cuda:0 --output outputs/gemma-64k-seed1
-python -m experiments.gemma.evaluate CHECKPOINT \
-  --config configs/gemma-64k-seed1.json --device cuda:0 \
-  --output outputs/gemma-64k-seed1/evaluation
+python -m experiments.gemma.archive fetch --width 65536 --seed 4 --output outputs/gemma-64k-s4
+python -m experiments.gemma.evaluate outputs/gemma-64k-s4 --config configs/gemma-64k-seed4.json \
+  --device cuda:0 --output outputs/eval-64k-s4
+python -m experiments.gemma.train --config configs/gemma-64k-seed4.json --show-config
 ```
 
-Configuration provenance includes the source training/evaluation run IDs,
-whitening hashes, and recorded runtime versions. Paths use this release's data
-layout. These configurations do not promise bitwise reproduction of the
-original research runtime or replace the original checkpoint weights.
+The fetch command checks each file’s SHA-256 and exports a native inference
+bundle. The original checkpoint weights provide the reference for comparing
+evaluations. Training in this public implementation can produce numerical
+differences. The [reproduction workflow](README.md#reference-cohort) describes
+the input data, checkpoint evaluation and dictionary comparisons.
 
 ## BatchTopK and Matryoshka BatchTopK
 

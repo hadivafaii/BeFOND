@@ -17,7 +17,7 @@ Miguel and David packages below have separate optional environments.
 | Package | Models | Start here |
 | --- | --- | --- |
 | [`sae`](sae/README.md) | ReLU, Gated, TopK, BatchTopK, JumpReLU, Matryoshka | Small PyTorch models and a shared-data training example |
-| [`miguel`](miguel/README.md) | Bernoulli mean field | Independent inference and learning rules; Gemma and synthetic recipes |
+| [`miguel`](miguel/README.md) | Bernoulli mean field and GAMP | Independent inference and learning rules; Gemma and synthetic recipes |
 | [`david`](david/README.md) | Original and improved full-width BatchTopK, Matryoshka, JumpReLU | Complete synthetic training recipes, evaluation, and published checkpoint loading |
 
 `sae` needs only the main BeFOND dependencies. Miguel's implementations use JAX;
