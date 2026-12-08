@@ -97,6 +97,87 @@ def test_frozen_evaluation_matched_l0_and_consistency(tmp_path, monkeypatch):
         evaluate.main([*args, "--steps", "2"])
 
 
+def test_paper_mcc_pair_and_cohort(tmp_path):
+    from befond.data.normalization import ActivationNormalizer
+    from befond.evaluation import consistency
+
+    # The original rebuttal's two-atom validation case has matched cosines 1 and 0.6.
+    a = torch.tensor([[1., 0.], [.8, .6]])
+    b = torch.tensor([[0., -1.], [1., 0.]])
+    dewhitener = torch.diag(torch.tensor([4., 1.]))
+    normalizer = ActivationNormalizer("whiten", mean=torch.tensor([50., -12.]),
+                                     whitener=dewhitener.inverse(), dewhitener=dewhitener)
+    norm_path = tmp_path / "normalization.pt"
+    torch.save(normalizer.state_dict(), norm_path)
+    runs, checkpoints = [], []
+    for seed, raw in ((0, a), (1, b), (2, a), (0, a[:1])):
+        run = tmp_path / f"width-{len(raw)}-seed-{seed}"
+        config = {"model": {"input_dim": 2, "num_latents": len(raw), "seed": seed, "fit_dec_bias": True},
+                  "train": {"train_steps": 12207},
+                  "data": {"normalization": "whiten", "normalization_path": str(norm_path)}}
+        _save_json(run / "config.json", config)
+        model = BeFOND(ModelConfig(**config["model"]))
+        with torch.no_grad():
+            model.decoder.copy_((raw @ dewhitener.inverse()).T)
+            model.bias.fill_(10 * seed)
+            model.prior_logits.fill_(-100)
+        checkpoint = run / "checkpoints" / "checkpoint-00012207.pt"
+        save_checkpoint(model, checkpoint, config=config, step=12207)
+        runs.append(str(run))
+        checkpoints.append(str(checkpoint))
+
+    path = tmp_path / "pair.json"
+    consistency.main(["--metric", "pw-mcc", *checkpoints[:2], "--output", str(path)])
+    pair = json.loads(path.read_text())
+    assert pair["method"] == "hungarian" and pair["n_matched"] == 2
+    assert pair["mcc"] == pytest.approx(.8)
+    assert (pair["left"]["seed"], pair["right"]["seed"]) == (0, 1)
+
+    output = tmp_path / "cohort"
+    consistency.main(["--metric", "pw-mcc", "--runs", *runs, "--output", str(output)])
+    widths = json.loads((output / "summary.json").read_text())["widths"]
+    assert [(group["width"], group["n_pairs"]) for group in widths] == [(2, 3)]
+    assert widths[0]["mean_mcc"] == pytest.approx((1 + .8 + .8) / 3)
+
+
+def test_paper_mcc_sparse_assignment():
+    from befond.evaluation.matching import match_dictionary_atoms
+    from befond.evaluation.rebuttal_matching import match_rebuttal_atoms
+
+    # The dense optimum needs edge (0, 1). More than 256 edges outrank it
+    # in both directions, so the historical candidate graph excludes it.
+    width = 270
+    similarities = torch.eye(width)
+    similarities[0, 0] = similarities[1, 1] = .15
+    similarities[0, 1], similarities[1, 0] = .4, 1.
+    similarities[0, 2:] = torch.linspace(.51, .52, width - 2)
+    similarities[2:, 1] = torch.linspace(.51, .53, width - 2)
+    # Embed the desired similarities as cross-dictionary cosines of unit rows.
+    columns = similarities.T / 16
+    left = torch.nn.functional.pad(torch.eye(width), (0, 1))
+    right = torch.cat((columns, (1 - columns.square().sum(1, keepdim=True)).sqrt()), dim=1)
+    rows, cols, scores = match_rebuttal_atoms(left, right, "top256")
+    expected = match_dictionary_atoms(left, right, "top256", absolute=True)
+    for result, reference in zip((rows, cols, scores), expected):
+        torch.testing.assert_close(result, reference, check_dtype=False)
+    assert cols[0] == width - 1
+    dense = match_dictionary_atoms(left, right, "hungarian", absolute=True)
+    assert dense[1][0] == 1 and dense[2].mean() > scores.mean()
+    # Relabel the same target atoms: the missed edge is now a required diagonal
+    # candidate, and the sparse score should recover the dense optimum.
+    relabeled = right.clone()
+    relabeled[[0, 1]] = right[[1, 0]]
+    _, cols, scores = match_rebuttal_atoms(left, relabeled, "top256")
+    assert cols[0] == 0
+    torch.testing.assert_close(scores.mean(), dense[2].mean())
+    # Lower its competitors in the target column. The reverse top-256 search
+    # must now recover (0, 1), even though it still misses the forward cut.
+    right[1, 2:width] = .3 / 16
+    right[1, -1] = (1 - right[1, :width].square().sum()).sqrt()
+    _, cols, _ = match_rebuttal_atoms(left, right, "top256")
+    assert cols[0] == 1
+
+
 def test_reference_archive_conversion_and_integrity(tmp_path, monkeypatch):
     hub = pytest.importorskip("huggingface_hub")
     from befond.checkpoints import load_checkpoint

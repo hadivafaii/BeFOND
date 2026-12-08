@@ -104,6 +104,34 @@ both all and observed-active atoms. Same-width seed pairs and same-seed width
 pairs use bidirectional sampled nearest neighbors (8,192 queries, five sampling
 seeds). Up to 16,384 atoms the command also computes exact one-to-one matching.
 
+### Reproduce cross-seed PW-MCC
+
+The rebuttal compared the final step 12,207 dictionaries for seeds 0–2 at
+16K, 65K and 131K. The post-rebuttal figure used seeds 0–4 and added 524K.
+The 65K seed 0–1 pair can be replayed directly from the pinned checkpoint archive.
+
+```bash
+python -m experiments.gemma.archive fetch --width 65536 --seed 0 --output outputs/mcc/65k-s0
+python -m experiments.gemma.archive fetch --width 65536 --seed 1 --output outputs/mcc/65k-s1
+python -m befond.evaluation.consistency --metric pw-mcc outputs/mcc/65k-s0 outputs/mcc/65k-s1 \
+  --output outputs/mcc/pair.json --device cuda:0
+```
+
+The archived score for this pair is **0.5556640473**. PW-MCC applies the fitted
+inverse whitening to every decoder direction, including inactive atoms, and
+uses FP32 absolute cosine in raw Gemma residual coordinates. The reported MCC
+is the mean score of a full one-to-one assignment. At 16K the assignment is
+dense Hungarian. At 65K, 131K and 524K, the solver maximizes the sum on the
+union of both directions’ top-256 candidates and all diagonal edges. The dense
+optimum can be higher. Wide comparisons tile the matrix products on the
+requested device and solve the sparse graph exactly on the CPU.
+
+For the five-seed figure, pass all 20 final bundles or training run directories
+to `--metric pw-mcc --runs ... --output outputs/mcc/cohort`. Each width in
+`summary.json` averages its ten distinct seed pairs. Each pair file records
+its score, matching method, atom count and checkpoint identities. PW-MCC
+requires only the checkpoints and their fitted normalization.
+
 To archive a completed native run, choose a new prefix in your public Hugging
 Face dataset. The uploader includes retained checkpoints, the final inference
 bundle and completed evaluation products. It verifies file sizes and SHA-256

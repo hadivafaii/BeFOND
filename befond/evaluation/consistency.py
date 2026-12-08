@@ -1,12 +1,9 @@
-"""Final dictionary consistency in raw and whitened coordinates.
-
-At 16K compute exact absolute-cosine one-to-one matching. At every width also
-sample query atoms and search the full eligible target dictionary, in both
-directions. The latter is nearest-neighbor consistency, not PW-MCC.
-"""
+"""Evaluate post-rebuttal dictionary agreement or cross-seed one-to-one PW-MCC."""
 
 import argparse
+from contextlib import contextmanager
 from itertools import combinations
+import json
 from pathlib import Path
 
 import numpy as np
@@ -17,7 +14,10 @@ from befond.checkpoints import load_checkpoint
 from befond.config import load_config
 from .adapter import checkpoint_normalizer
 from befond.data.files import sha256_file
+from befond.data.normalization import ActivationNormalizer
+from .matching import final_matching_method
 from .protocol import _save_json, identity
+from .rebuttal_matching import match_rebuttal_atoms
 
 
 def unit_rows(matrix):
@@ -102,20 +102,48 @@ def compare(left, right, *, device='cpu', query_atoms=8192, sampling_seeds=(0, 1
     return output
 
 
-def load_bundle(checkpoint, activity_file, config_path=None):
-    """Load and verify the exact checkpoint and fixed diagnostic sample."""
+@contextmanager
+def _paper_precision(device):
+    precision = torch.get_float32_matmul_precision()
+    try:
+        torch.set_float32_matmul_precision('highest')
+        with torch.autocast(torch.device(device).type, enabled=False):
+            yield
+    finally:
+        torch.set_float32_matmul_precision(precision)
+
+
+def _load_decoder(checkpoint, config_path):
     checkpoint = Path(checkpoint)
     model, state = load_checkpoint(checkpoint)
     config = load_config(config_path) if config_path else state.get('config')
-    if config is None:
+    if getattr(model, 'normalization_path', None):
+        # A converted archive bundle carries its fitted transform, including its mode.
+        normalizer = ActivationNormalizer.from_state_dict(torch.load(
+            model.normalization_path, map_location='cpu', weights_only=True))
+        if config is not None and normalizer.mode != config['data']['normalization']:
+            raise ValueError("The config and bundled normalization use different coordinates.")
+    elif config is not None:
+        normalizer = checkpoint_normalizer(checkpoint, model, config["data"])
+    else:
         raise ValueError("Provide the matching --config for a converted bundle.")
     weight_path = checkpoint / 'model.pt' if checkpoint.is_dir() else checkpoint
-    checkpoint_hash = sha256_file(weight_path)
+    info = dict(checkpoint_sha256=sha256_file(weight_path), seed=model.config.seed,
+                width=model.config.num_latents)
+    step = state.get('step', state.get('research_metadata', {}).get('global_step'))
+    if step is not None:
+        info['step'] = step
+    if checkpoint.is_dir() and (checkpoint / 'source.json').is_file():
+        info['archive'] = json.loads((checkpoint / 'source.json').read_text())
+    return model.decoder.detach(), normalizer, info
+
+
+def load_bundle(checkpoint, activity_file, config_path=None):
+    """Load and verify the exact checkpoint and fixed diagnostic sample."""
+    white, normalization, info = _load_decoder(checkpoint, config_path)
     activity = torch.load(activity_file, weights_only=True, map_location='cpu')
-    if activity['checkpoint_sha256'] != checkpoint_hash:
+    if activity['checkpoint_sha256'] != info['checkpoint_sha256']:
         raise ValueError("Activity was measured on a different checkpoint.")
-    normalization = checkpoint_normalizer(checkpoint, model, config["data"])
-    white = model.decoder.detach()
     counts = activity['counts']
     if counts.shape != (white.shape[1],) or torch.any(counts < 0):
         raise ValueError("Invalid activity counts for this dictionary.")
@@ -123,27 +151,86 @@ def load_bundle(checkpoint, activity_file, config_path=None):
                 counts=counts, whitening_identity=identity(normalization.manifest),
                 activity_protocol={key: activity.get(key) for key in
                     ('tokens', 'input_manifest_sha256', 'readout', 'T', 'threshold')},
-                identity=dict(checkpoint_sha256=checkpoint_hash, seed=model.config.seed,
-                              width=white.shape[1], activity_sha256=sha256_file(activity_file)))
+                identity=dict(**info, activity_sha256=sha256_file(activity_file)))
 
 
-def compare_cohort(runs, output, device):
-    """Compare every same-width seed pair and same-seed width pair once."""
+def _load_raw(checkpoint, config_path, device):
+    white, normalizer, info = _load_decoder(checkpoint, config_path)
+    if white.dtype != torch.float32:
+        raise ValueError("PW-MCC requires FP32 decoder weights.")
+    with _paper_precision(device):
+        # Preserve the FP32 row-matrix product used to export each rebuttal atom.
+        rows = white.T.to(device).contiguous()
+        if normalizer.mode == 'whiten':
+            raw = rows @ torch.as_tensor(normalizer.dewhitener, device=device, dtype=rows.dtype)
+        else:
+            raw = normalizer.decoder_to_raw(rows.T).T
+    return dict(raw=raw, identity=info)
+
+
+def rebuttal_mcc(left, right, *, device='cpu'):
+    """Mean assigned absolute cosine across every raw atom in two training seeds."""
+    a, b = left['raw'], right['raw']
+    first, second = left['identity'], right['identity']
+    if (a.shape != b.shape or a.ndim != 2 or not len(a)
+            or (first['width'], second['width']) != (len(a), len(a))):
+        raise ValueError("PW-MCC requires equal, nonempty dictionary widths and input dimensions.")
+    if first['seed'] == second['seed']:
+        raise ValueError("Cross-seed PW-MCC requires distinct training seeds.")
+    if first.get('step') != second.get('step'):
+        raise ValueError("PW-MCC requires checkpoints at the same training step.")
+    method = final_matching_method(len(a))
+    with _paper_precision(device):
+        a, b = a.to(device), b.to(device)
+        for matrix in (a, b):
+            norms = torch.linalg.vector_norm(matrix, dim=1)
+            if not torch.all(torch.isfinite(norms) & (norms > 0)):
+                raise ValueError("Invalid raw decoder atom with a zero or nonfinite norm.")
+        rows, columns, scores = match_rebuttal_atoms(a, b, method)
+    if len(rows) != len(a) or len(columns) != len(a):
+        raise ValueError("PW-MCC assignment did not cover every atom.")
+    return dict(metric='pw-mcc', coordinate='raw', population='all', method=method,
+                n_matched=len(scores), mcc=scores.mean().item(), left=first, right=second)
+
+
+def compare_cohort(runs, output, device, metric='agreement'):
+    """Evaluate the seed and width pairs defined by the selected paper protocol."""
     cohort = {}
     for root in runs:
-        config = load_config(root / "config.json")
-        settings = config["model"]
+        config_path = root / "config.json"
+        bundle = metric == 'pw-mcc' and (root / 'model.pt').is_file()
+        config = json.loads(config_path.read_text()) if bundle else load_config(config_path)
+        settings = config if bundle else config['model']
         key = settings["num_latents"], settings["seed"]
         if key in cohort:
             raise ValueError(f"Multiple runs for width and seed {key}")
-        step = config["train"]["train_steps"]
-        checkpoint = root / "checkpoints" / f"checkpoint-{step:08d}.pt"
-        activity = root / "evaluations" / f"step-{step:08d}" / "trajectory" / "diagnostics" / "activity.pt"
-        cohort[key] = checkpoint, activity, root / "config.json"
+        if bundle:
+            cohort[key] = root, None, None
+        else:
+            step = config["train"]["train_steps"]
+            checkpoint = root / "checkpoints" / f"checkpoint-{step:08d}.pt"
+            activity = root / "evaluations" / f"step-{step:08d}" / "trajectory" / "diagnostics" / "activity.pt"
+            cohort[key] = checkpoint, activity, config_path
+    by_width = {}
     for (a, left), (b, right) in combinations(sorted(cohort.items()), 2):
-        if a[0] == b[0] or a[1] == b[1]:
-            path = output / f"w{a[0]}-s{a[1]}_w{b[0]}-s{b[1]}.json"
+        pair = f"w{a[0]}-s{a[1]}_w{b[0]}-s{b[1]}"
+        if metric == 'pw-mcc' and a[0] == b[0]:
+            result = rebuttal_mcc(_load_raw(left[0], left[2], device),
+                                  _load_raw(right[0], right[2], device), device=device)
+            if (result['left']['seed'], result['right']['seed'], result['n_matched']) != (a[1], b[1], a[0]):
+                raise ValueError(f"Checkpoint identities disagree with the run configs for {pair}.")
+            path = output / f"pw-mcc_{pair}.json"
+            _save_json(path, result)
+            by_width.setdefault(a[0], []).append(dict(file=path.name, mcc=result['mcc']))
+        elif metric == 'agreement' and (a[0] == b[0] or a[1] == b[1]):
+            path = output / f"{pair}.json"
             _save_json(path, compare(load_bundle(*left), load_bundle(*right), device=device))
+    if metric == 'pw-mcc':
+        if not by_width:
+            raise ValueError("PW-MCC needs at least two distinct seeds at the same width.")
+        widths = [dict(width=width, n_pairs=len(pairs), mean_mcc=sum(p['mcc'] for p in pairs) / len(pairs),
+                       pairs=pairs) for width, pairs in by_width.items()]
+        _save_json(output / 'summary.json', dict(metric=metric, widths=widths))
 
 
 def main(argv=None):
@@ -151,6 +238,8 @@ def main(argv=None):
     parser.add_argument('left', type=Path, nargs='?')
     parser.add_argument('right', type=Path, nargs='?')
     parser.add_argument('--runs', nargs='+', type=Path, help='Run directories for an entire cohort')
+    parser.add_argument('--metric', choices=('agreement', 'pw-mcc'), default='agreement',
+                        help='Use pw-mcc for one-to-one assignment of all raw atoms across seeds.')
     parser.add_argument('--left-activity', type=Path)
     parser.add_argument('--right-activity', type=Path)
     parser.add_argument('--left-config', type=Path)
@@ -158,10 +247,20 @@ def main(argv=None):
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--device', default='cpu')
     args = parser.parse_args(argv)
+    if args.metric == 'pw-mcc' and (args.left_activity or args.right_activity):
+        parser.error("PW-MCC uses every decoder atom. Omit the activity files.")
     if args.runs:
-        if args.left or args.right or len(args.runs) < 2:
-            parser.error("Provide at least two --runs, or a single pair of checkpoints.")
-        compare_cohort(args.runs, args.output, args.device)
+        if any((args.left, args.right, args.left_config, args.right_config,
+                args.left_activity, args.right_activity)) or len(args.runs) < 2:
+            parser.error("Pass at least two --runs, or use the pair-specific checkpoint options.")
+        compare_cohort(args.runs, args.output, args.device, metric=args.metric)
+        return
+    if args.metric == 'pw-mcc':
+        if not args.left or not args.right:
+            parser.error("Pair mode requires two checkpoints.")
+        result = rebuttal_mcc(_load_raw(args.left, args.left_config, args.device),
+                              _load_raw(args.right, args.right_config, args.device), device=args.device)
+        _save_json(args.output, result)
         return
     if not all((args.left, args.right, args.left_activity, args.right_activity)):
         parser.error("Pair mode requires two checkpoints and their diagnostic activity files.")

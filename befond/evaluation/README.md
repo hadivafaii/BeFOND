@@ -27,5 +27,7 @@ The full Gemma evaluator includes [conventional reconstruction and activity](dia
 [core metrics](core.py), [original sparse probes](sparse_probe.py), and
 [feature absorption, SCR and TPP](benchmarks.py). [Matched-L0 readouts](readout.py)
 fit a cutoff on held-out natural parameters. [Dictionary consistency](consistency.py)
-compares raw and whitened directions across widths and seeds. Commands and data
+compares raw and whitened directions across widths and seeds. The
+[`pw-mcc` mode](../../experiments/gemma/README.md#reproduce-cross-seed-pw-mcc)
+reproduces the paper’s one-to-one matching across seeds at all four widths. Commands and data
 budgets are in the [Gemma reproduction guide](../../experiments/gemma/README.md#reference-cohort).
