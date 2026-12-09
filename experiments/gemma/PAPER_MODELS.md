@@ -34,10 +34,11 @@ python -m experiments.gemma.train --config configs/gemma-64k-seed4.json --show-c
 ```
 
 The fetch command checks each file’s SHA-256 and exports a native inference
-bundle. The original checkpoint weights provide the reference for comparing
-evaluations. Training in this public implementation can produce numerical
-differences. The [reproduction workflow](README.md#reference-cohort) describes
-the input data, checkpoint evaluation and dictionary comparisons.
+bundle. A full retraining of width 16,384, seed 3 reproduced every learned
+tensor bit for bit at updates 1,000, 12,000 and 12,207. The
+[comparison report](../../results/gemma_16k_seed3_replay.json) records the
+environment and results for this seed. The [reproduction workflow](README.md#reference-cohort)
+gives the training and weight-comparison commands.
 
 ## BatchTopK and Matryoshka BatchTopK
 

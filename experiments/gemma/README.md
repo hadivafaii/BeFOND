@@ -49,27 +49,40 @@ Guarded ETD1 shares one accepted gain across each inference microbatch, so chang
 ## Reference cohort
 
 The [model index](PAPER_MODELS.md) covers seeds 0–4 at widths 16K, 64K,
-128K and 512K. To train these settings, use the pinned ordered token files
-and saved whitening transform. The reproduction dataset's token folder
-also contains the two held-out splits. Obtain it with your Hugging Face
-account and install the pinned Gemma extra in Python 3.11.
+128K and 512K. The example below replays the **16K seed-3 fit**. The ordered
+tokens and original whitening transform are public. To extract the activations,
+use a Hugging Face account with approved access to `google/gemma-2-2b` and
+authenticate with `hf auth login`.
+
+Use the pinned Gemma extra in Python 3.11. The original extraction ran on one
+H100 80GB HBM3 with four prompts per forward pass. Training used eight H200s.
+Both used PyTorch `2.7.1+cu126` (CUDA 12.6). Extraction used the `highest`
+FP32 matmul precision with TF32 disabled for matmul.
 
 ```bash
 hf download principled-adaptation-lab/gemma-2-2b-l12-reproduction --repo-type dataset \
   --revision 81d7a6384c09229b09941f298ea3c8834702d29d \
   --include 'Datasets/saebench/gemma2-2b-l12-500m/*' --local-dir inputs
 DATA=inputs/Datasets/saebench/gemma2-2b-l12-500m
-python -m experiments.gemma.extract --data-dir "$DATA" --device cuda:0 --max-train-shards 48
+python -m experiments.gemma.extract --data-dir "$DATA" --device cuda:0 --llm-batch-size 4 --max-train-shards 48
+(
+  set -o pipefail
+  cd "$DATA/activations" &&
+  jq -r '.splits | (.validation.shards + .calibration.shards + .train.shards[:48])[] |
+    "\(.sha256)  \(.file)"' ../normalization/source_activation_manifest.json |
+    sha256sum -c -
+) &&
 torchrun --standalone --nproc_per_node=8 -m experiments.gemma.train \
-  --config configs/gemma-16k-seed0.json --device cuda --output outputs/gemma-16k-s0 \
+  --config configs/gemma-16k-seed3.json --device cuda --output outputs/gemma-16k-s3 \
   --set "data.path=$DATA" --set "data.normalization_path=$DATA/normalization"
 ```
 
-Extraction reads and verifies the pinned token files. The reference recipes
-verify the prepared-data and whitening manifests. The 48 training shards
-and two held-out splits require approximately 233 GB. Keep the original
-whitener fitted on 500M tokens for the 50M-token training prefix. The model
-index also gives the command to fetch a trained checkpoint directly.
+Extraction verifies the pinned token files. Before training, `jq` and
+`sha256sum` check the regenerated BF16 shards against the published SHA-256
+hashes. The 48 training shards and two held-out splits require approximately
+233 GB. The recipe verifies the prepared-data and whitening manifests. Keep
+the original whitener fitted on 500M tokens for the 50M-token training prefix.
+The model index also gives the command to fetch a trained checkpoint directly.
 
 To compare a fresh run's weights with the published fit, pass its retained
 checkpoints to the comparison command. It reads the width, seed and update
@@ -79,10 +92,15 @@ the L2 norm of the difference divided by the reference L2 norm.
 
 ```bash
 python -m experiments.gemma.compare_weights \
-  outputs/gemma-16k-s0/checkpoints/checkpoint-00001000.pt \
-  outputs/gemma-16k-s0/checkpoints/checkpoint-00012000.pt \
-  outputs/gemma-16k-s0/checkpoints/checkpoint-00012207.pt
+  outputs/gemma-16k-s3/checkpoints/checkpoint-00001000.pt \
+  outputs/gemma-16k-s3/checkpoints/checkpoint-00012000.pt \
+  outputs/gemma-16k-s3/checkpoints/checkpoint-00012207.pt
 ```
+
+Training from the seed-3 initialization on eight H200s with the original
+activation shards reproduced the decoder, bias, log variance and prior logits
+bit for bit at all three updates. The [comparison report](../../results/gemma_16k_seed3_replay.json)
+records the software versions, checkpoint hashes and errors for each tensor.
 
 ### Evaluation and dictionary comparisons
 
@@ -94,11 +112,11 @@ whitened coordinates. Their activity file identifies the checkpoint and prompt
 sample used for each feature count.
 
 ```bash
-python -m experiments.gemma.evaluate CHECKPOINT --config configs/gemma-16k-seed0.json \
+python -m experiments.gemma.evaluate CHECKPOINT --config configs/gemma-16k-seed3.json \
   --output outputs/full-suite --evals diagnostics core absorption scr tpp probe
-python -m experiments.gemma.reproduce outputs/gemma-16k-s0 --plan
-python -m experiments.gemma.reproduce outputs/gemma-16k-s0 --device cuda:0
-python -m befond.evaluation.consistency --runs outputs/gemma-16k-s0 outputs/gemma-16k-s1 \
+python -m experiments.gemma.reproduce outputs/gemma-16k-s3 --plan
+python -m experiments.gemma.reproduce outputs/gemma-16k-s3 --device cuda:0
+python -m befond.evaluation.consistency --runs outputs/gemma-16k-s3 outputs/gemma-16k-s1 \
   --output outputs/consistency --device cuda:0
 ```
 
@@ -151,8 +169,8 @@ bundle and completed evaluation products. It verifies file sizes and SHA-256
 or Git blob identities at the new revision before writing a local receipt.
 
 ```bash
-python -m experiments.gemma.archive upload outputs/gemma-16k-s0 \
-  --repo YOUR_ACCOUNT/YOUR_DATASET --prefix gemma-16k-s0
+python -m experiments.gemma.archive upload outputs/gemma-16k-s3 \
+  --repo YOUR_ACCOUNT/YOUR_DATASET --prefix gemma-16k-s3
 ```
 
 For W&B curves in the run explorer, pass `--wandb-source ENTITY/PROJECT/RUN_ID`

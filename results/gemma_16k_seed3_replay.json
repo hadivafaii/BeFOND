@@ -1,0 +1,126 @@
+{
+  "training_commit": "532f89b3ebb22c36b77bfa17f590d65f60f40649",
+  "config": "configs/gemma-16k-seed3.json",
+  "reference_run": "8dthtl3s",
+  "trained_from_scratch": true,
+  "global_batch_size": 4096,
+  "training_tokens": 49999872,
+  "inputs": {
+    "source": "Original cached BF16 activations",
+    "shards_verified_by_sha256": {
+      "train": 48,
+      "validation": 1,
+      "calibration": 1
+    },
+    "prepared_manifest_sha256": "871cdf98ad43336e84679cd0db2be3901e523dfed0b0b06f03beedbda7887f14",
+    "whitening_manifest_sha256": "b2640d93bd0f344504aba49d2a14a2e5155af8e3c1978668c6dc8656468480c0"
+  },
+  "environment": {
+    "nodes": 1,
+    "gpus": 8,
+    "gpu": "NVIDIA H200",
+    "driver": "580.178.04",
+    "python": "3.11.14",
+    "torch": "2.7.1+cu126",
+    "cuda": "12.6",
+    "cudnn": "9.5.1",
+    "nccl": "2.26.2",
+    "numpy": "1.26.4"
+  },
+  "archive": "principled-adaptation-lab/befond-checkpoints",
+  "checkpoints": [
+    {
+      "width": 16384,
+      "seed": 3,
+      "step": 1000,
+      "archive_revision": "a4e553b471d6a5c5afc11e62ad520ba3b3eff885",
+      "archive_sha256": "dca12a88bf4ff02659a2d16e275904c327a41fed265ea1381d74b293f4444c4a",
+      "replay_sha256": "822aedb76ca3d47b582ba8c692fc0f42195d2b2df4bf2eae6da67ec67b338e4f",
+      "bitwise_equal": true,
+      "tensors": {
+        "decoder": {
+          "bitwise_equal": true,
+          "max_abs_error": 0.0,
+          "relative_l2": 0.0
+        },
+        "bias": {
+          "bitwise_equal": true,
+          "max_abs_error": 0.0,
+          "relative_l2": 0.0
+        },
+        "log_variance": {
+          "bitwise_equal": true,
+          "max_abs_error": 0.0,
+          "relative_l2": 0.0
+        },
+        "prior_logits": {
+          "bitwise_equal": true,
+          "max_abs_error": 0.0,
+          "relative_l2": 0.0
+        }
+      }
+    },
+    {
+      "width": 16384,
+      "seed": 3,
+      "step": 12000,
+      "archive_revision": "a4e553b471d6a5c5afc11e62ad520ba3b3eff885",
+      "archive_sha256": "04dafd60d3c667c95c41c2974589a92c3da9dc16b46266f0fdc91f3c1d34271d",
+      "replay_sha256": "a14487ade544b5e40d5b1cee6a202841c64920ad9424c26852940019ed9ba7cb",
+      "bitwise_equal": true,
+      "tensors": {
+        "decoder": {
+          "bitwise_equal": true,
+          "max_abs_error": 0.0,
+          "relative_l2": 0.0
+        },
+        "bias": {
+          "bitwise_equal": true,
+          "max_abs_error": 0.0,
+          "relative_l2": 0.0
+        },
+        "log_variance": {
+          "bitwise_equal": true,
+          "max_abs_error": 0.0,
+          "relative_l2": 0.0
+        },
+        "prior_logits": {
+          "bitwise_equal": true,
+          "max_abs_error": 0.0,
+          "relative_l2": 0.0
+        }
+      }
+    },
+    {
+      "width": 16384,
+      "seed": 3,
+      "step": 12207,
+      "archive_revision": "a4e553b471d6a5c5afc11e62ad520ba3b3eff885",
+      "archive_sha256": "eda293602d646c927f7075cd851774dd32f8b2d3ccc53646674271862c63d4ca",
+      "replay_sha256": "65237fb80391e9eedd4cf0cbdea45055c5bf3f818616c056c01e2dc0724e772d",
+      "bitwise_equal": true,
+      "tensors": {
+        "decoder": {
+          "bitwise_equal": true,
+          "max_abs_error": 0.0,
+          "relative_l2": 0.0
+        },
+        "bias": {
+          "bitwise_equal": true,
+          "max_abs_error": 0.0,
+          "relative_l2": 0.0
+        },
+        "log_variance": {
+          "bitwise_equal": true,
+          "max_abs_error": 0.0,
+          "relative_l2": 0.0
+        },
+        "prior_logits": {
+          "bitwise_equal": true,
+          "max_abs_error": 0.0,
+          "relative_l2": 0.0
+        }
+      }
+    }
+  ]
+}
