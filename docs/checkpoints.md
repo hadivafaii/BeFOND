@@ -17,6 +17,9 @@ normalization. Load the result with
 saved recipe from the bundle. Pass `--revision` to the fetch command to use an
 earlier dataset commit. [Gemma model index](../experiments/gemma/PAPER_MODELS.md)
 
+For the final SafeTensors weights, paper inference settings, and a raw-activation
+encoder and decoder for SAE Lens, see the [SAE Lens inference guide](sae-lens-inference.md).
+
 ## Portable inference bundles
 
 Each width has its own bundle directory.
